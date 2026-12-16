@@ -63,6 +63,29 @@ namespace M0.Sim
         public const float CorpseFade = 2.5f;
         public const float CheckpointHeal = 0.35f;
 
+        // M3 drops: enemies and breakable cover hand out ammo / molotovs, capped by the slot
+        // reserve maximum and the 4 bottle carry limit.
+        public const float PickupRadius = 30f;
+        public const float PickupLifetime = 45f;
+        public const float PickupAmmoFraction = 0.15f;
+        public const float EnemyAmmoChance = 0.22f;
+        public const float EnemyMolotovChance = 0.08f;
+        public const float WoodAmmoChance = 0.35f;
+        public const float WoodMolotovChance = 0.12f;
+        public const float MetalAmmoChance = 0.25f;
+        public const float MetalMolotovChance = 0.08f;
+        public const float MasonryAmmoChance = 0.20f;
+        public const float MasonryMolotovChance = 0.06f;
+        public const float PickupToastTime = 1.5f;
+        public const float PickupPromptTime = 0.2f;
+        public const float GateToastTime = 2.2f;
+
+        /// <summary>
+        /// How far past the gate the whole party has to be before it slams shut. 44 u clears the
+        /// 56 u thick portcullis plus half a player body, so it never closes on top of someone.
+        /// </summary>
+        public const float GateCloseMargin = 44f;
+
         // Hit boxes stay gameplay sized, the 64 u sprite never scales the collider (spec 2.1).
         public static readonly Vector2 PlayerSize = new Vector2(24f, 56f);
         public static readonly Vector2 PuppetSize = new Vector2(22f, 50f);
@@ -152,7 +175,9 @@ namespace M0.Sim
 
         // destructibles and explosions
         public const float CrateHp = 45f;
-        public const float BarrelHp = 22f;
+        public const float MetalHp = 95f;
+        public const float MasonryHp = 170f;
+        public const float ExplosiveHp = 22f;
         public const float BarrelRadius = 92f;
         public const float BarrelDamage = 46f;
         public const float BarrelFuse = 0.1f;

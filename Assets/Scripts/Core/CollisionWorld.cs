@@ -199,5 +199,44 @@ namespace M0.Sim
 
             return best;
         }
+
+        /// <summary>
+        /// Highest walkable surface directly under a point: platform top, crate lid or floor.
+        /// Used by decals and drops so blood also lands on one-way platforms (M2 only painted y=0).
+        /// </summary>
+        public bool SurfaceTopBelow(Vector2 from, float maxDistance, out float topY)
+        {
+            topY = from.y;
+            if (maxDistance <= 0f)
+            {
+                return false;
+            }
+
+            bool found = false;
+            float best = float.MaxValue;
+            int count = Physics2D.RaycastNonAlloc(from, Vector2.down, hits, maxDistance, Physics2D.AllLayers);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit2D hit = hits[i];
+                Surface surface;
+                if (!TrySurface(hit.collider, out surface))
+                {
+                    continue;
+                }
+
+                if (hit.distance < best)
+                {
+                    best = hit.distance;
+                    found = true;
+                }
+            }
+
+            if (found)
+            {
+                topY = from.y - best;
+            }
+
+            return found;
+        }
     }
 }

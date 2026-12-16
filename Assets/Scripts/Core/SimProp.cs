@@ -2,20 +2,36 @@ using UnityEngine;
 
 namespace M0.Sim
 {
-    public enum PropKind
+    /// <summary>
+    /// Destructible material tier. M3 splits cover into four grades so the same hit reads
+    /// differently: wood splinters, metal throws sparks, masonry coughs dust and explosives
+    /// chain with a short fuse.
+    /// </summary>
+    public enum PropTier
+    {
+        Wood = 0,
+        Metal = 1,
+        Masonry = 2,
+        Explosive = 3
+    }
+
+    /// <summary>Silhouette used by the view; the tier decides health and hit presentation.</summary>
+    public enum PropShape
     {
         Crate = 0,
-        Barrel = 1
+        Barrel = 1,
+        Locker = 2,
+        Block = 3
     }
 
     /// <summary>
-    /// Destructible cover. Crates are pure blockers, barrels chain explode. Both live in the
-    /// simulation and are only mirrored by a view, so damage, chain reactions and the 24 decal
-    /// budget all stay deterministic.
+    /// Destructible cover. Every tier lives in the simulation and is only mirrored by a view, so
+    /// damage, chain reactions, drops and the 24 decal budget all stay deterministic.
     /// </summary>
     public sealed class SimProp
     {
-        public readonly PropKind Kind;
+        public readonly PropTier Tier;
+        public readonly PropShape Shape;
         public readonly Vector2 Size;
 
         public Vector2 Pos;
@@ -26,14 +42,32 @@ namespace M0.Sim
         public bool FuseLit;
         public float FuseT;
         public float ShakeT;
+        public float FlashT;
+        public bool DropRolled;
 
-        public SimProp(PropKind kind, Vector2 pos, Vector2 size)
+        public SimProp(PropTier tier, PropShape shape, Vector2 pos, Vector2 size)
         {
-            Kind = kind;
+            Tier = tier;
+            Shape = shape;
             Pos = pos;
             Size = size;
-            MaxHp = kind == PropKind.Barrel ? FxConst.BarrelHp : FxConst.CrateHp;
+            MaxHp = TierHp(tier);
             Hp = MaxHp;
+        }
+
+        public static float TierHp(PropTier tier)
+        {
+            switch (tier)
+            {
+                case PropTier.Metal:
+                    return FxConst.MetalHp;
+                case PropTier.Masonry:
+                    return FxConst.MasonryHp;
+                case PropTier.Explosive:
+                    return FxConst.ExplosiveHp;
+                default:
+                    return FxConst.CrateHp;
+            }
         }
 
         public Rect Rect
@@ -41,11 +75,12 @@ namespace M0.Sim
             get { return new Rect(Pos.x - Size.x * 0.5f, Pos.y, Size.x, Size.y); }
         }
 
-        public bool IsBarrel { get { return Kind == PropKind.Barrel; } }
+        public bool IsExplosive { get { return Tier == PropTier.Explosive; } }
 
         public void Tick(float dt)
         {
             ShakeT = Mathf.Max(0f, ShakeT - dt);
+            FlashT = Mathf.Max(0f, FlashT - dt);
             if (FuseLit && !Exploded)
             {
                 FuseT -= dt;
@@ -55,25 +90,29 @@ namespace M0.Sim
         /// <summary>Returns true when this hit destroyed the prop.</summary>
         public bool ApplyDamage(float amount)
         {
-            if (Broken)
+            if (Broken || FuseLit)
             {
                 return false;
             }
 
             Hp = Mathf.Max(0f, Hp - amount);
             ShakeT = 0.12f;
+            FlashT = 0.1f;
             if (Hp > 0f)
             {
                 return false;
             }
 
-            Broken = true;
-            if (IsBarrel)
+            if (IsExplosive)
             {
+                // The drum keeps its collider until the fuse burns down, so it can still block a
+                // dodge and the team can see the warning stripe blink.
                 FuseLit = true;
                 FuseT = FxConst.BarrelFuse;
+                return true;
             }
 
+            Broken = true;
             return true;
         }
 

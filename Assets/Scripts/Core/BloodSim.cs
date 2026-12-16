@@ -39,8 +39,28 @@ namespace M0.Sim
         public readonly List<BloodMark> Marks = new List<BloodMark>(FxConst.DecalCap);
 
         public float GroundY;
+        public CollisionWorld Collision;
 
         readonly System.Random rng = new System.Random(20260517);
+
+        /// <summary>
+        /// Walkable height directly under a point. Falls back to the authored ground line when no
+        /// collider is below, so outdoor decals behave exactly like M2.
+        /// </summary>
+        public float GroundHeight(float x, float fromY)
+        {
+            if (Collision != null)
+            {
+                float top;
+                float reach = Mathf.Max(0f, fromY - GroundY) + 40f;
+                if (Collision.SurfaceTopBelow(new Vector2(x, fromY), reach, out top))
+                {
+                    return top;
+                }
+            }
+
+            return GroundY;
+        }
 
         public void Clear()
         {
@@ -80,9 +100,10 @@ namespace M0.Sim
         /// <summary>Queues the death pool; it starts growing 0.35 s later.</summary>
         public void QueuePool(Vector2 feet)
         {
+            float ground = GroundHeight(feet.x, feet.y + 2f);
             AddMark(new BloodMark
             {
-                Pos = new Vector2(feet.x, GroundY),
+                Pos = new Vector2(feet.x, ground),
                 IsPool = true,
                 Size = FxConst.PoolSizeMin + (float)rng.NextDouble() * (FxConst.PoolSizeMax - FxConst.PoolSizeMin),
                 Rot = 0f,
@@ -117,7 +138,7 @@ namespace M0.Sim
         {
             AddMark(new BloodMark
             {
-                Pos = new Vector2(at.x, GroundY),
+                Pos = new Vector2(at.x, at.y),
                 IsPool = false,
                 Size = FxConst.DecalSizeMin +
                        (float)rng.NextDouble() * (FxConst.DecalSizeMax - FxConst.DecalSizeMin),
@@ -136,9 +157,10 @@ namespace M0.Sim
                 drop.Vel.y -= FxConst.DropGravity * dt;
                 drop.Pos += drop.Vel * dt;
 
-                if (drop.Pos.y - drop.R <= GroundY)
+                float ground = GroundHeight(drop.Pos.x, drop.Pos.y);
+                if (drop.Pos.y - drop.R <= ground)
                 {
-                    AddDecal(new Vector2(drop.Pos.x, GroundY));
+                    AddDecal(new Vector2(drop.Pos.x, ground));
                     Drops.RemoveAt(i);
                 }
                 else if (drop.Life <= 0f)

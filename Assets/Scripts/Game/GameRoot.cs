@@ -6,9 +6,9 @@ using M0.Sim;
 namespace M0.Game
 {
     /// <summary>
-    /// Entry point for the M2 vertical slice. Builds the 5100 u level, the tiled parallax layers,
+    /// Entry point for the M3 vertical slice. Builds the 5100 u level, the tiled parallax layers,
     /// the camera rig, HUD and both player slots at runtime, then drives the simulation at a fixed
-    /// 60 Hz while rendering with interpolation. Art quality can be switched at runtime with F3.
+    /// 60 Hz while rendering with interpolation. Pausing freezes the fixed step but keeps drawing.
     /// </summary>
     public sealed class GameRoot : MonoBehaviour
     {
@@ -29,6 +29,11 @@ namespace M0.Game
         HurtRaysView hurtRays;
         ParallaxCity parallax;
         Hud hud;
+        PauseMenu pauseMenu;
+        SfxPlayer sfx;
+        ParticleFx particles;
+        PickupView pickupView;
+        ArenaGateView gateView;
         float accumulator;
         float alpha;
         int tickCount;
@@ -64,35 +69,39 @@ namespace M0.Game
                 strayCameras[i].gameObject.SetActive(false);
             }
 
-            world = new SimWorld(LevelM2.Bounds);
-            world.Blood.GroundY = LevelM2.GroundY;
-            world.SetCheckpoints(LevelM2.Checkpoints);
+            world = new SimWorld(LevelM3.Bounds);
+            world.Blood.GroundY = LevelM3.GroundY;
+            world.SetCheckpoints(LevelM3.Checkpoints);
 
             Transform levelRoot = new GameObject("Level").transform;
             levelRoot.SetParent(transform, false);
-            propViews.AddRange(LevelM2.Build(levelRoot, world));
+            propViews.AddRange(LevelM3.Build(levelRoot, world, out gateView));
             Physics2D.SyncTransforms();
 
             float halfWidth = ArtSpec.CanvasW * 0.5f;
-            float camMinX = Mathf.Min(halfWidth, LevelM2.Width * 0.5f);
-            float camMaxX = Mathf.Max(camMinX, LevelM2.Width - halfWidth);
+            float camMinX = Mathf.Min(halfWidth, LevelM3.Width * 0.5f);
+            float camMaxX = Mathf.Max(camMinX, LevelM3.Width - halfWidth);
 
             parallax = gameObject.AddComponent<ParallaxCity>();
             parallax.Build(transform, camMinX, camMaxX);
 
             cameraRig = gameObject.AddComponent<CameraRig>();
-            cameraRig.Setup(LevelM2.Bounds, ArtSpec.Sky0, camMinX, camMaxX);
+            cameraRig.Setup(LevelM3.Bounds, ArtSpec.Sky0, camMinX, camMaxX);
 
             fx = gameObject.AddComponent<FxView>();
             bloodView = gameObject.AddComponent<BloodView>();
             hurtRays = gameObject.AddComponent<HurtRaysView>();
+            particles = gameObject.AddComponent<ParticleFx>();
+            pickupView = gameObject.AddComponent<PickupView>();
+            sfx = gameObject.AddComponent<SfxPlayer>();
 
             hud = gameObject.AddComponent<Hud>();
             hud.Root = this;
+            pauseMenu = gameObject.AddComponent<PauseMenu>();
 
-            AddPlayer(LevelM2.SpawnA, InputDeviceKind.KeyboardMouse, -1);
+            AddPlayer(LevelM3.SpawnA, InputDeviceKind.KeyboardMouse, -1);
 
-            Debug.Log("[M2] Slice ready. Art quality: " + ArtLibrary.Quality
+            Debug.Log("[M3] Slice ready. Art quality: " + ArtLibrary.Quality
                       + "  frames loaded: " + ArtLibrary.LoadedFrames
                       + "  missing: " + ArtLibrary.MissingFrames);
         }
@@ -152,77 +161,120 @@ namespace M0.Game
                 joinWithPad ? InputDeviceKind.Gamepad : InputDeviceKind.KeyboardArrows,
                 joinWithPad ? freePad : -1);
             Debug.Log(joinWithPad
-                ? "[M2] Player 2 joined with gamepad index " + freePad
-                : "[M2] Player 2 joined with arrow keys");
+                ? "[M3] Player 2 joined with gamepad index " + freePad
+                : "[M3] Player 2 joined with arrow keys");
         }
 
         void Update()
         {
-            if (InputRouter.HelpKeyPressed() && hud != null)
+            if (InputRouter.PauseKeyPressed() && pauseMenu != null)
             {
-                hud.ShowHelp = !hud.ShowHelp;
+                pauseMenu.Toggle();
             }
 
-            if (InputRouter.ArtQualityKeyPressed())
-            {
-                ArtQuality next = ArtLibrary.Cycle();
-                Debug.Log("[M2] Art quality -> " + next
-                          + "  loaded: " + ArtLibrary.LoadedFrames
-                          + "  missing: " + ArtLibrary.MissingFrames);
-            }
+            bool paused = pauseMenu != null && pauseMenu.Paused;
 
-            if (InputRouter.HurtTestKeyPressed())
+            if (!paused)
             {
-                for (int i = 0; i < players.Count; i++)
+                if (InputRouter.HelpKeyPressed() && hud != null)
                 {
-                    world.HurtPlayer(players[i], 8f);
+                    hud.ShowHelp = !hud.ShowHelp;
                 }
-            }
 
-            TryJoin();
-
-            for (int i = 0; i < routers.Count; i++)
-            {
-                snapshots[i] = routers[i].Sample(players[i].Pos);
-            }
-
-            world.TickRealTime(Time.deltaTime);
-
-            if (world.HitStop > 0f)
-            {
-                // Kill hit stop: the fixed step is skipped, presentation keeps drawing.
-                accumulator = 0f;
-            }
-            else
-            {
-                accumulator += Mathf.Min(Time.deltaTime, 0.1f);
-                int guard = 0;
-                while (accumulator >= SimConst.Dt && guard < 6)
+                if (InputRouter.ArtQualityKeyPressed())
                 {
-                    world.Tick(SimConst.Dt, snapshots);
-                    accumulator -= SimConst.Dt;
-                    guard++;
-                    tickCount++;
+                    ArtQuality next = ArtLibrary.Cycle();
+                    Debug.Log("[M3] Art quality -> " + next
+                              + "  loaded: " + ArtLibrary.LoadedFrames
+                              + "  missing: " + ArtLibrary.MissingFrames);
                 }
+
+                if (InputRouter.HurtTestKeyPressed())
+                {
+                    for (int i = 0; i < players.Count; i++)
+                    {
+                        world.HurtPlayer(players[i], 8f);
+                    }
+                }
+
+                TryJoin();
+
+                for (int i = 0; i < routers.Count; i++)
+                {
+                    snapshots[i] = routers[i].Sample(players[i].Pos);
+                }
+
+                world.TickRealTime(Time.deltaTime);
+
+                if (world.HitStop > 0f)
+                {
+                    // Kill hit stop: the fixed step is skipped, presentation keeps drawing.
+                    accumulator = 0f;
+                }
+                else
+                {
+                    accumulator += Mathf.Min(Time.deltaTime, 0.1f);
+                    int guard = 0;
+                    while (accumulator >= SimConst.Dt && guard < 6)
+                    {
+                        world.Tick(SimConst.Dt, snapshots);
+                        accumulator -= SimConst.Dt;
+                        guard++;
+                        tickCount++;
+                    }
+                }
+
+                ConsumeEvents();
             }
 
             alpha = Mathf.Clamp01(accumulator / SimConst.Dt);
-            world.ZoneName = LevelM2.ZoneAt(world.MaxPlayerX());
+            world.ZoneName = LevelM3.ZoneAt(world.MaxPlayerX());
 
             for (int i = 0; i < playerViews.Count; i++)
             {
-                playerViews[i].Render(alpha, Time.deltaTime);
+                playerViews[i].Render(alpha, paused ? 0f : Time.deltaTime);
             }
 
             SyncEnemyViews();
+
+            foreach (KeyValuePair<SimEnemy, EnemyView> pair in enemyViews)
+            {
+                if (pair.Value != null)
+                {
+                    pair.Value.Render(paused ? 0f : Time.deltaTime);
+                }
+            }
 
             for (int i = 0; i < propViews.Count; i++)
             {
                 propViews[i].Render();
             }
 
+            if (gateView != null)
+            {
+                gateView.Render(world.GateClosed);
+            }
+
+            pickupView.Render(world);
+            if (!paused)
+            {
+                particles.Tick(Time.deltaTime);
+            }
+
             fx.Render(world);
             bloodView.Render(world);
+        }
+
+        void ConsumeEvents()
+        {
+            for (int i = 0; i < world.SfxEvents.Count; i++)
+            {
+                SfxEvent e = world.SfxEvents[i];
+                sfx.Play(e.Id, e.Volume);
+            }
+
+            particles.Consume(world.ParticleEvents);
+            world.ClearEvents();
         }
 
         void SyncEnemyViews()
@@ -282,8 +334,10 @@ namespace M0.Game
                 return;
             }
 
-            cameraRig.Shake = world != null ? world.ShakeT : 0f;
-            cameraRig.UpdateFollow(players, Time.deltaTime, alpha);
+            bool paused = pauseMenu != null && pauseMenu.Paused;
+            cameraRig.Shake = world != null && !paused ? world.ShakeT : 0f;
+            bool bossFight = world != null && world.BossActive && !world.BossDefeated;
+            cameraRig.UpdateFollow(players, Time.deltaTime, alpha, bossFight);
 
             if (parallax != null && cameraRig.Cam != null)
             {

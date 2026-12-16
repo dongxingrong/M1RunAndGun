@@ -7,7 +7,7 @@ namespace M0.Sim
     /// co-op party reaches its trigger and the previous wave is dead, which keeps the pressure even
     /// for a first time player (8-10 min) while a skilled run can push through in about 6.
     ///
-    /// Trigger values are authored against LevelM2 zone boundaries (alley 0-1300, street 1300-2700,
+    /// Trigger values are authored against LevelM3 zone boundaries (alley 0-1300, street 1300-2700,
     /// bar 2700-3900, plaza 3900-5100).
     /// </summary>
     public sealed class EncounterDirector
@@ -70,7 +70,8 @@ namespace M0.Sim
             new Wave { TriggerX = 4180f, Tag = "PLAZA LAST STAND", Spawns = new[] { S(EnemyKind.Thrall, 4310f), S(EnemyKind.Thrall, 4340f), S(EnemyKind.Gunner, 4370f), S(EnemyKind.Knifer, 4390f) } }
         };
 
-        public const float BossTriggerX = 4250f;
+        /// <summary>Inside the closed arena; the gate is at 4320, seals at 4364 and the checkpoint is 4364.</summary>
+        public const float BossTriggerX = 4400f;
 
         public int Index;
         public float Cooldown;

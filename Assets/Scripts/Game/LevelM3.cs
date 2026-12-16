@@ -6,14 +6,14 @@ using M0.Sim;
 namespace M0.Game
 {
     /// <summary>
-    /// M2 vertical slice: one continuous 5100 u room with four zones.
+    /// M3 level: one continuous 5100 u room with four zones.
     ///   alley  0-1300    the M1 sample, kept as the tutorial stretch
     ///   street 1300-2700 shop fronts, barricades, awnings
     ///   bar    2700-3900 interior, counter and mezzanine
-    ///   plaza  3900-5100 butcher arena with cover and a gate arch
+    ///   plaza  3900-5100 butcher arena, sealed by a portcullis at 4320
     /// All geometry is generated from code, every visual is a placeholder painted at runtime.
     /// </summary>
-    public static class LevelM2
+    public static class LevelM3
     {
         public const float Width = 5100f;
         public const float GroundY = 0f;
@@ -22,7 +22,9 @@ namespace M0.Game
         public static readonly Vector2 SpawnA = new Vector2(70f, 0.01f);
         public static readonly Vector2 SpawnB = new Vector2(104f, 0.01f);
 
-        public static readonly float[] Checkpoints = { 70f, 1330f, 2740f, 3940f, 4210f };
+        /// <summary>Gate x and the checkpoint just inside it, so a death never respawns outside.</summary>
+        public const float GateX = 4320f;
+        public static readonly float[] Checkpoints = { 70f, 1330f, 2740f, 3940f, 4210f, 4364f };
 
         public const float StreetX = 1300f;
         public const float BarX = 2700f;
@@ -43,7 +45,7 @@ namespace M0.Game
             return x < PlazaX ? "BAR" : "PLAZA";
         }
 
-        public static List<PropView> Build(Transform root, SimWorld world)
+        public static List<PropView> Build(Transform root, SimWorld world, out ArenaGateView gate)
         {
             List<PropView> propViews = new List<PropView>();
 
@@ -102,33 +104,37 @@ namespace M0.Game
 
             // ---- plaza: fountain pedestals, arena platforms, gate arch
             OneWay(l3, "P_PlatA", 4060f, 96f, 140f);
-            OneWay(l3, "P_PlatB", 4340f, 150f, 160f);
+            OneWay(l3, "P_PlatB", 4440f, 150f, 160f);
             OneWay(l3, "P_PlatC", 4700f, 110f, 180f);
             OneWay(l3, "P_PlatD", 4960f, 96f, 140f);
             Crate(l3, "FountainA", 4460f, 30f, 110f, 60f);
             Crate(l3, "FountainB", 4870f, 30f, 110f, 60f);
 
-            // ---- destructible cover: crates and oil drums (chain explosions)
-            AddProp(l3, world, propViews, PropKind.Crate, 580f, 0f, 60f, 40f);
-            AddProp(l3, world, propViews, PropKind.Crate, 1165f, 0f, 60f, 40f);
-            AddProp(l3, world, propViews, PropKind.Crate, 2510f, 0f, 60f, 40f);
-            AddProp(l3, world, propViews, PropKind.Crate, 3300f, 150f, 60f, 40f);
-            AddProp(l3, world, propViews, PropKind.Crate, 3540f, 112f, 60f, 40f);
-            AddProp(l3, world, propViews, PropKind.Crate, 4050f, 0f, 60f, 40f);
-            AddProp(l3, world, propViews, PropKind.Crate, 4700f, 0f, 60f, 40f);
+            // ---- destructible cover, T1 wood / T2 metal / T3 masonry / T4 explosive
+            AddProp(l3, world, propViews, PropTier.Wood, PropShape.Crate, 580f, 0f, 60f, 40f);
+            AddProp(l3, world, propViews, PropTier.Wood, PropShape.Crate, 1165f, 0f, 60f, 40f);
+            AddProp(l3, world, propViews, PropTier.Metal, PropShape.Locker, 2555f, 0f, 54f, 46f);
+            AddProp(l3, world, propViews, PropTier.Wood, PropShape.Crate, 3300f, 150f, 60f, 40f);
+            AddProp(l3, world, propViews, PropTier.Wood, PropShape.Crate, 3540f, 112f, 60f, 40f);
+            AddProp(l3, world, propViews, PropTier.Metal, PropShape.Locker, 4050f, 0f, 54f, 46f);
+            AddProp(l3, world, propViews, PropTier.Masonry, PropShape.Block, 4700f, 0f, 64f, 56f);
+            AddProp(l3, world, propViews, PropTier.Metal, PropShape.Locker, 2210f, 0f, 54f, 46f);
+            AddProp(l3, world, propViews, PropTier.Masonry, PropShape.Block, 3780f, 0f, 60f, 52f);
 
-            AddProp(l3, world, propViews, PropKind.Barrel, 1460f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 1492f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 1524f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 2450f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 2482f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 2705f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 2737f, 0f, 26f, 36f);
-            
-            
-            AddProp(l3, world, propViews, PropKind.Barrel, 4610f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 4642f, 0f, 26f, 36f);
-            AddProp(l3, world, propViews, PropKind.Barrel, 4985f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 1460f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 1492f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 1524f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 2450f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 2482f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 2705f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 2737f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 4610f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 4642f, 0f, 26f, 36f);
+            AddProp(l3, world, propViews, PropTier.Explosive, PropShape.Barrel, 4985f, 0f, 26f, 36f);
+
+            // ---- boss arena portcullis, shut by the simulation when the party is inside
+            world.SetArenaGate(GateX);
+            gate = ArenaGateView.Create(l3, GateX);
 
             // ---- checkpoints
             for (int i = 0; i < Checkpoints.Length; i++)
@@ -137,7 +143,7 @@ namespace M0.Game
             }
 
             // ---- warm pools under the practical lights
-            float[] lamps = { 300f, 690f, 950f, 1450f, 2000f, 2500f, 2900f, 3300f, 3700f, 4050f, 4500f, 4900f };
+            float[] lamps = { 300f, 690f, 950f, 1450f, 2000f, 2500f, 2900f, 3300f, 3700f, 4050f, 4340f, 4500f, 4900f };
             for (int i = 0; i < lamps.Length; i++)
             {
                 LightPool(l3, lamps[i]);
@@ -220,10 +226,10 @@ namespace M0.Game
             sr.sortingOrder = 6;
         }
 
-        static void AddProp(Transform root, SimWorld world, List<PropView> views, PropKind kind,
-            float x, float y, float w, float h)
+        static void AddProp(Transform root, SimWorld world, List<PropView> views, PropTier tier,
+            PropShape shape, float x, float y, float w, float h)
         {
-            SimProp prop = new SimProp(kind, new Vector2(x, y), new Vector2(w, h));
+            SimProp prop = new SimProp(tier, shape, new Vector2(x, y), new Vector2(w, h));
             world.Props.Add(prop);
             views.Add(PropView.Create(root, prop));
         }

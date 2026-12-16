@@ -14,8 +14,9 @@ namespace M0.Game
     }
 
     /// <summary>
-    /// Samples one local player's devices. The project uses the new Input System, but the file also
-    /// compiles against the legacy input manager so the prototype can never end up unplayable.
+    /// Samples one local player's devices. P1 keyboard/mouse and the co-op gamepad read the
+    /// rebindable Input System maps from InputBindings; the arrow-key co-op fallback stays on raw
+    /// polling so the project also compiles and plays on the legacy input backend.
     /// </summary>
     public sealed class InputRouter
     {
@@ -29,6 +30,7 @@ namespace M0.Game
         public InputSnapshot Sample(Vector2 playerPos)
         {
 #if ENABLE_INPUT_SYSTEM
+            InputBindings.Ensure();
             switch (Kind)
             {
                 case InputDeviceKind.Gamepad:
@@ -95,53 +97,42 @@ namespace M0.Game
             Keyboard kb = Keyboard.current;
             if (kb != null)
             {
-                float x = 0f;
-                if (kb.aKey.isPressed)
-                {
-                    x -= 1f;
-                }
+                s.MoveX = InputBindings.KeyMove.ReadValue<float>();
+                s.JumpHeld = InputBindings.KeyJump.IsPressed();
+                s.JumpPressed = InputBindings.KeyJump.WasPressedThisFrame();
+                s.DashPressed = InputBindings.KeyDash.WasPressedThisFrame();
+                s.RollPressed = InputBindings.KeyRoll.WasPressedThisFrame();
+                s.FireHeld = InputBindings.KeyFire.IsPressed();
+                s.FirePressed = InputBindings.KeyFire.WasPressedThisFrame();
 
-                if (kb.dKey.isPressed)
-                {
-                    x += 1f;
-                }
-
-                s.MoveX = x;
-                s.JumpHeld = kb.spaceKey.isPressed;
-                s.JumpPressed = kb.spaceKey.wasPressedThisFrame;
-                s.DashPressed = kb.leftShiftKey.wasPressedThisFrame;
-                s.RollPressed = kb.leftCtrlKey.wasPressedThisFrame;
-                s.FireHeld = kb.jKey.isPressed;
-                s.FirePressed = kb.jKey.wasPressedThisFrame;
-
-                if (kb.digit1Key.wasPressedThisFrame)
+                if (InputBindings.KeySlot1.WasPressedThisFrame())
                 {
                     s.SwitchSlot = 0;
                 }
-                else if (kb.digit2Key.wasPressedThisFrame)
+                else if (InputBindings.KeySlot2.WasPressedThisFrame())
                 {
                     s.SwitchSlot = 1;
                 }
-                else if (kb.digit3Key.wasPressedThisFrame)
+                else if (InputBindings.KeySlot3.WasPressedThisFrame())
                 {
                     s.SwitchSlot = 2;
                 }
 
-                if (kb.qKey.wasPressedThisFrame)
+                if (InputBindings.KeyPrev.WasPressedThisFrame())
                 {
                     s.CycleWeapon = -1;
                 }
-                else if (kb.eKey.wasPressedThisFrame)
+                else if (InputBindings.KeyNext.WasPressedThisFrame())
                 {
                     s.CycleWeapon = 1;
                 }
 
-                s.ReloadPressed = kb.rKey.wasPressedThisFrame;
-                s.MolotovPressed = kb.gKey.wasPressedThisFrame;
+                s.ReloadPressed = InputBindings.KeyReload.WasPressedThisFrame();
+                s.MolotovPressed = InputBindings.KeyMolotov.WasPressedThisFrame();
 
                 if (Mouse.current == null)
                 {
-                    float ax = x;
+                    float ax = s.MoveX;
                     float ay = 0f;
                     if (kb.wKey.isPressed)
                     {
@@ -163,8 +154,6 @@ namespace M0.Game
             Mouse mouse = Mouse.current;
             if (mouse != null)
             {
-                s.FireHeld |= mouse.leftButton.isPressed;
-                s.FirePressed |= mouse.leftButton.wasPressedThisFrame;
                 Vector2 aim = MouseAim(playerPos);
                 if (aim.sqrMagnitude > 0.0001f)
                 {
@@ -251,36 +240,35 @@ namespace M0.Game
                 return s;
             }
 
-            Vector2 move = pad.leftStick.ReadValue();
-            s.MoveX = Deadzone(move.x);
-            s.JumpHeld = pad.buttonSouth.isPressed;
-            s.JumpPressed = pad.buttonSouth.wasPressedThisFrame;
-            s.DashPressed = pad.buttonEast.wasPressedThisFrame;
-            s.RollPressed = pad.buttonWest.wasPressedThisFrame;
-            s.FireHeld = pad.rightTrigger.ReadValue() > 0.4f;
-            s.FirePressed = pad.rightTrigger.wasPressedThisFrame;
+            s.MoveX = Deadzone(InputBindings.PadMove.ReadValue<float>());
+            s.JumpHeld = InputBindings.PadJump.IsPressed();
+            s.JumpPressed = InputBindings.PadJump.WasPressedThisFrame();
+            s.DashPressed = InputBindings.PadDash.WasPressedThisFrame();
+            s.RollPressed = InputBindings.PadRoll.WasPressedThisFrame();
+            s.FireHeld = InputBindings.PadFire.IsPressed();
+            s.FirePressed = InputBindings.PadFire.WasPressedThisFrame();
 
-            if (pad.leftShoulder.wasPressedThisFrame)
+            if (InputBindings.PadPrev.WasPressedThisFrame())
             {
                 s.CycleWeapon = -1;
             }
-            else if (pad.rightShoulder.wasPressedThisFrame)
+            else if (InputBindings.PadNext.WasPressedThisFrame())
             {
                 s.CycleWeapon = 1;
             }
 
-            s.ReloadPressed = pad.dpad != null && pad.dpad.down.wasPressedThisFrame;
-            s.MolotovPressed = pad.buttonNorth.wasPressedThisFrame;
+            s.ReloadPressed = InputBindings.PadReload.WasPressedThisFrame();
+            s.MolotovPressed = InputBindings.PadMolotov.WasPressedThisFrame();
 
-            Vector2 stick = pad.rightStick.ReadValue();
+            Vector2 stick = InputBindings.PadAim.ReadValue<Vector2>();
             if (stick.magnitude > 0.4f)
             {
                 aimLocked = true;
                 lastAim = stick;
             }
-            else if (!aimLocked && Mathf.Abs(move.x) > 0.3f)
+            else if (!aimLocked && Mathf.Abs(s.MoveX) > 0.3f)
             {
-                lastAim = new Vector2(Mathf.Sign(move.x), 0f);
+                lastAim = new Vector2(Mathf.Sign(s.MoveX), 0f);
             }
 
             s.Aim = SimConst.Snap8(lastAim);
@@ -320,6 +308,24 @@ namespace M0.Game
         {
             Keyboard kb = Keyboard.current;
             return kb != null && kb.f4Key.wasPressedThisFrame;
+        }
+
+        /// <summary>Pause uses fixed Escape / Start so it is always reachable while rebinding.</summary>
+        public static bool PauseKeyPressed()
+        {
+            InputBindings.Ensure();
+            if (InputBindings.Rebinding)
+            {
+                return false;
+            }
+
+            if (InputBindings.KeyPause.WasPressedThisFrame() || InputBindings.PadPause.WasPressedThisFrame())
+            {
+                return true;
+            }
+
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.escapeKey.wasPressedThisFrame;
         }
 #elif ENABLE_LEGACY_INPUT_MANAGER
         Vector2 LegacyMouseAim(Vector2 playerPos)
@@ -484,6 +490,11 @@ namespace M0.Game
         {
             return Input.GetKeyDown(KeyCode.F4);
         }
+
+        public static bool PauseKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.Escape);
+        }
 #else
         public static int GamepadCount
         {
@@ -511,6 +522,11 @@ namespace M0.Game
         }
 
         public static bool HurtTestKeyPressed()
+        {
+            return false;
+        }
+
+        public static bool PauseKeyPressed()
         {
             return false;
         }
