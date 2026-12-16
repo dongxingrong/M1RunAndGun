@@ -90,6 +90,7 @@ namespace M0.Sim
         public static readonly Vector2 PlayerSize = new Vector2(24f, 56f);
         public static readonly Vector2 PuppetSize = new Vector2(22f, 50f);
         public static readonly Vector2 IjaSize = new Vector2(24f, 52f);
+        public static readonly Vector2 HeavySize = new Vector2(30f, 58f);
         public static readonly Vector2 BossSize = new Vector2(36f, 88f);
         public static readonly Vector2 DogSize = new Vector2(44f, 22f);
         public static readonly Vector2 DummySize = new Vector2(22f, 50f);

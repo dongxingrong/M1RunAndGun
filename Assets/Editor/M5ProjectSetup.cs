@@ -8,18 +8,18 @@ using UnityEngine.SceneManagement;
 namespace M0.EditorTools
 {
     /// <summary>
-    /// Generates the M4 boot scene with code instead of shipping hand written scene YAML.
+    /// Generates the M5 boot scene with code instead of shipping hand written scene YAML.
     /// Runs once on first import (only when no unsaved scene would be lost) and is also exposed
-    /// from the M4 menu for manual re-runs.
+    /// from the M5 menu for manual re-runs.
     /// </summary>
     [InitializeOnLoad]
-    public static class M4ProjectSetup
+    public static class M5ProjectSetup
     {
         const string SceneFolder = "Assets/Scenes";
-        const string ScenePath = "Assets/Scenes/M4_Boot.unity";
+        const string ScenePath = "Assets/Scenes/M5_Boot.unity";
         const string SettingsPath = "ProjectSettings/ProjectSettings.asset";
 
-        static M4ProjectSetup()
+        static M5ProjectSetup()
         {
             EditorApplication.delayCall += AutoSetup;
         }
@@ -42,7 +42,7 @@ namespace M0.EditorTools
             EnsureInputBackend();
         }
 
-        [MenuItem("M4/Setup Project (scene + build settings)")]
+        [MenuItem("M5/Setup Project (scene + build settings)")]
         public static void SetupMenu()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
@@ -54,12 +54,12 @@ namespace M0.EditorTools
             EnsureBuildSettings();
             EnsureInputBackend();
             EditorUtility.DisplayDialog(
-                "M4 Setup",
+                "M5 Setup",
                 "Boot scene is ready: " + ScenePath + "\nPress Play to run the vertical slice.",
                 "OK");
         }
 
-        [MenuItem("M4/Open Boot Scene")]
+        [MenuItem("M5/Open Boot Scene")]
         public static void OpenBootScene()
         {
             EnsureScene(true);
@@ -73,7 +73,7 @@ namespace M0.EditorTools
                 bool canReplace = string.IsNullOrEmpty(active.path) && active.rootCount == 0;
                 if (!openAfter && !canReplace)
                 {
-                    Debug.Log("[M4] Boot scene is missing. Use the M4 menu > Setup Project to generate it.");
+                    Debug.Log("[M5] Boot scene is missing. Use the M5 menu > Setup Project to generate it.");
                     return;
                 }
 
@@ -83,11 +83,11 @@ namespace M0.EditorTools
                 }
 
                 Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                GameObject root = new GameObject("M4_Game");
+                GameObject root = new GameObject("M5_Game");
                 root.AddComponent<M0.Game.GameRoot>();
                 EditorSceneManager.SaveScene(scene, ScenePath);
                 AssetDatabase.Refresh();
-                Debug.Log("[M4] Created boot scene at " + ScenePath);
+                Debug.Log("[M5] Created boot scene at " + ScenePath);
             }
 
             if (openAfter)
@@ -136,7 +136,7 @@ namespace M0.EditorTools
             {
                 handler.intValue = 2;
                 settings.ApplyModifiedProperties();
-                Debug.LogWarning("[M4] Enabled the new Input System backend. Restart the editor if input does not respond.");
+                Debug.LogWarning("[M5] Enabled the new Input System backend. Restart the editor if input does not respond.");
             }
         }
     }

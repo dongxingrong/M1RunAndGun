@@ -86,6 +86,27 @@ namespace M0.Game
             sr.sortingOrder = 6;
         }
 
+        /// <summary>Stone column silhouette, used for the ballroom pillars and the lobby posts.</summary>
+        public static void Stone(Transform root, string name, float cx, float cy, float w, float h)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(root, false);
+            go.transform.position = new Vector3(cx, cy, 0f);
+
+            BoxCollider2D box = go.AddComponent<BoxCollider2D>();
+            box.size = new Vector2(w, h);
+
+            Surface surface = go.AddComponent<Surface>();
+            surface.Kind = SurfaceKind.Solid;
+
+            GameObject view = new GameObject("Art");
+            view.transform.SetParent(go.transform, false);
+            view.transform.localPosition = new Vector3(-w * 0.5f, -h * 0.5f, 0f);
+            SpriteRenderer sr = view.AddComponent<SpriteRenderer>();
+            sr.sprite = ArtDraw.StoneBlock(w, h);
+            sr.sortingOrder = 6;
+        }
+
         /// <summary>Container silhouette: metal body, corrugation and a stencil band.</summary>
         public static void Container(Transform root, string name, float cx, float cy, float w, float h)
         {

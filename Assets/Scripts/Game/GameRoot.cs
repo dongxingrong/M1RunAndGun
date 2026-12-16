@@ -9,13 +9,15 @@ namespace M0.Game
     {
         Menu = 0,
         Playing = 1,
-        Results = 2
+        Results = 2,
+        Credits = 3
     }
 
     /// <summary>
-    /// Entry point for the M4 build. It owns the boot menu, the two stages, the stage clear report
-    /// and the level hand-off:
-    ///   menu -> stage 1 (butcher) -> results -> stage 2 (dockmaster) -> results -> menu
+    /// Entry point for the M5 build. It owns the boot menu, the three stages, the stage clear report,
+    /// the ending roll and the level hand-off:
+    ///   menu -> stage 1 (butcher) -> results -> stage 2 (dockmaster) -> results
+    ///        -> stage 3 (overseer) -> results -> credits -> menu
     /// Simulation still runs at a fixed 60 Hz with an interpolated render, pausing freezes the fixed
     /// step but keeps drawing, and the clear report freezes both until the player confirms.
     /// </summary>
@@ -50,7 +52,8 @@ namespace M0.Game
         int levelIndex = 1;
         GameState state = GameState.Menu;
         float resultsDelay;
-        bool stageTwoClear;
+        float creditsT;
+        bool campaignClear;
 
         public List<SimPlayer> Players { get { return players; } }
         public SimWorld World { get { return world; } }
@@ -59,7 +62,8 @@ namespace M0.Game
         public GameState State { get { return state; } }
         public int LevelIndex { get { return levelIndex; } }
         public float ResultsDelay { get { return resultsDelay; } }
-        public bool StageTwoClear { get { return stageTwoClear; } }
+        public float CreditsTime { get { return creditsT; } }
+        public bool CampaignClear { get { return campaignClear; } }
         public bool HasSecondPlayer { get { return players.Count > 1; } }
 
         void Awake()
@@ -109,7 +113,7 @@ namespace M0.Game
             hud.Root = this;
             pauseMenu = gameObject.AddComponent<PauseMenu>();
 
-            Debug.Log("[M4] Build ready. Art quality: " + ArtLibrary.Quality
+            Debug.Log("[M5] Build ready. Art quality: " + ArtLibrary.Quality
                       + "  frames loaded: " + ArtLibrary.LoadedFrames
                       + "  missing: " + ArtLibrary.MissingFrames);
         }
@@ -122,7 +126,8 @@ namespace M0.Game
             TeardownPlayers();
             world = null;
             levelIndex = 1;
-            stageTwoClear = false;
+            campaignClear = false;
+            creditsT = 0f;
             resultsDelay = 0f;
             accumulator = 0f;
             alpha = 0f;
@@ -133,10 +138,16 @@ namespace M0.Game
             }
         }
 
-        /// <summary>Builds stage 1 or stage 2 from scratch, keeping the local co-op roster.</summary>
+        /// <summary>Builds one of the three stages from scratch, keeping the local co-op roster.</summary>
         public void StartLevel(int index)
         {
-            if (state == GameState.Playing && index == levelIndex)
+            int target = Mathf.Clamp(index, 1, 3);
+            if (!ProgressStore.IsUnlocked(target))
+            {
+                target = 1;
+            }
+
+            if (state == GameState.Playing && target == levelIndex)
             {
                 return;
             }
@@ -148,39 +159,74 @@ namespace M0.Game
             TeardownLevel();
             TeardownPlayers();
 
-            bool stageTwo = index == 2;
-            levelIndex = stageTwo ? 2 : 1;
+            levelIndex = target;
 
-            Rect bounds = stageTwo ? LevelTwo.Bounds : LevelOne.Bounds;
-            Vector2 spawnA = stageTwo ? LevelTwo.SpawnA : LevelOne.SpawnA;
-            Vector2 spawnB = stageTwo ? LevelTwo.SpawnB : LevelOne.SpawnB;
-            float width = stageTwo ? LevelTwo.Width : LevelOne.Width;
-            string label = stageTwo ? LevelTwo.Label : LevelOne.Label;
+            Rect bounds;
+            Vector2 spawnA;
+            Vector2 spawnB;
+            float width;
+            string label;
+            string zone;
+            switch (levelIndex)
+            {
+                case 3:
+                    bounds = LevelThree.Bounds;
+                    spawnA = LevelThree.SpawnA;
+                    spawnB = LevelThree.SpawnB;
+                    width = LevelThree.Width;
+                    label = LevelThree.Label;
+                    zone = "PARAMOUNT";
+                    break;
+                case 2:
+                    bounds = LevelTwo.Bounds;
+                    spawnA = LevelTwo.SpawnA;
+                    spawnB = LevelTwo.SpawnB;
+                    width = LevelTwo.Width;
+                    label = LevelTwo.Label;
+                    zone = "DOCKS";
+                    break;
+                default:
+                    bounds = LevelOne.Bounds;
+                    spawnA = LevelOne.SpawnA;
+                    spawnB = LevelOne.SpawnB;
+                    width = LevelOne.Width;
+                    label = LevelOne.Label;
+                    zone = "ALLEY";
+                    break;
+            }
 
             world = new SimWorld(bounds, levelIndex);
-            if (stageTwo)
+            switch (levelIndex)
             {
-                LevelTwo.ApplyWorld(world);
-            }
-            else
-            {
-                LevelOne.ApplyWorld(world);
+                case 3:
+                    LevelThree.ApplyWorld(world);
+                    break;
+                case 2:
+                    LevelTwo.ApplyWorld(world);
+                    break;
+                default:
+                    LevelOne.ApplyWorld(world);
+                    break;
             }
 
             world.Blood.GroundY = 0f;
-            world.StageToast = label + "   " + (stageTwo ? "DOCKS" : "ALLEY");
+            world.StageToast = label + "   " + zone;
             world.StageToastT = 3.2f;
 
             levelRoot = new GameObject("Level").transform;
             levelRoot.SetParent(transform, false);
             ArenaGateView gate;
-            if (stageTwo)
+            switch (levelIndex)
             {
-                propViews.AddRange(LevelTwo.Build(levelRoot, world, out gate));
-            }
-            else
-            {
-                propViews.AddRange(LevelOne.Build(levelRoot, world, out gate));
+                case 3:
+                    propViews.AddRange(LevelThree.Build(levelRoot, world, out gate));
+                    break;
+                case 2:
+                    propViews.AddRange(LevelTwo.Build(levelRoot, world, out gate));
+                    break;
+                default:
+                    propViews.AddRange(LevelOne.Build(levelRoot, world, out gate));
+                    break;
             }
 
             gateView = gate;
@@ -199,22 +245,22 @@ namespace M0.Game
 
             state = GameState.Playing;
             resultsDelay = 0f;
-            stageTwoClear = false;
+            campaignClear = false;
+            creditsT = 0f;
             accumulator = 0f;
             alpha = 0f;
             tickCount = 0;
 
-            if (stageTwo)
-            {
-                // Autosave: reaching the second stage is the only unlock condition.
-                ProgressStore.UnlockStageTwo();
-            }
+            // Autosave: standing on a stage is the only unlock condition.
+            ProgressStore.Unlock(levelIndex);
 
-            Debug.Log("[M4] " + label + " started (" + (stageTwo ? "docks" : "alley") + ")  players: "
-                      + players.Count);
+            Debug.Log("[M5] " + label + " started (" + zone + ")  players: " + players.Count);
         }
 
-        /// <summary>Leaves the report. Stage 1 hands off to stage 2, stage 2 returns to the menu.</summary>
+        /// <summary>
+        /// Leaves the clear report. Stage 1 hands off to stage 2, stage 2 to stage 3 and stage 3
+        /// rolls the ending before going back to the menu.
+        /// </summary>
         public void ConfirmResults()
         {
             if (state != GameState.Results || resultsDelay > 0f)
@@ -224,11 +270,18 @@ namespace M0.Game
 
             if (levelIndex == 1)
             {
+                ProgressStore.Unlock(2);
                 StartLevel(2);
+            }
+            else if (levelIndex == 2)
+            {
+                ProgressStore.Unlock(3);
+                StartLevel(3);
             }
             else
             {
-                EnterMenu();
+                state = GameState.Credits;
+                creditsT = 0f;
             }
         }
 
@@ -241,13 +294,14 @@ namespace M0.Game
 
             state = GameState.Results;
             resultsDelay = 1.4f;
-            stageTwoClear = levelIndex == 2;
-            if (stageTwoClear)
+            campaignClear = levelIndex == 3;
+            ProgressStore.RecordClear(levelIndex, world.RunTime);
+            if (campaignClear)
             {
-                ProgressStore.RecordStageTwoClear(world.RunTime);
+                ProgressStore.CompleteCampaign();
             }
 
-            Debug.Log("[M4] Stage " + levelIndex + " clear. time " + world.RunTime.ToString("0.0")
+            Debug.Log("[M5] Stage " + levelIndex + " clear. time " + world.RunTime.ToString("0.0")
                       + "  kills " + world.Kills + "  accuracy " + Mathf.RoundToInt(world.Accuracy * 100f) + "%");
         }
 
@@ -366,8 +420,8 @@ namespace M0.Game
                 joinWithPad ? InputDeviceKind.Gamepad : InputDeviceKind.KeyboardArrows,
                 joinWithPad ? freePad : -1);
             Debug.Log(joinWithPad
-                ? "[M4] Player 2 joined with gamepad index " + freePad
-                : "[M4] Player 2 joined with arrow keys");
+                ? "[M5] Player 2 joined with gamepad index " + freePad
+                : "[M5] Player 2 joined with arrow keys");
         }
 
         // ---- frame ----------------------------------------------------------
@@ -381,6 +435,19 @@ namespace M0.Game
             }
 
             resultsDelay = Mathf.Max(0f, resultsDelay - Time.unscaledDeltaTime);
+
+            if (state == GameState.Credits)
+            {
+                creditsT += Time.unscaledDeltaTime;
+                if (creditsT > 0.8f && InputRouter.ConfirmKeyPressed())
+                {
+                    EnterMenu();
+                    return;
+                }
+
+                RenderWorld(true);
+                return;
+            }
 
             if (state == GameState.Results)
             {
@@ -407,9 +474,10 @@ namespace M0.Game
             }
 
             alpha = Mathf.Clamp01(accumulator / SimConst.Dt);
-            world.ZoneName = levelIndex == 2
-                ? LevelTwo.ZoneAt(world.MaxPlayerX())
-                : LevelOne.ZoneAt(world.MaxPlayerX());
+            float maxX = world.MaxPlayerX();
+            world.ZoneName = levelIndex == 3
+                ? LevelThree.ZoneAt(maxX)
+                : (levelIndex == 2 ? LevelTwo.ZoneAt(maxX) : LevelOne.ZoneAt(maxX));
 
             RenderWorld(paused);
 
@@ -419,7 +487,7 @@ namespace M0.Game
         void MenuInput()
         {
             int pick = InputRouter.LevelSelectKeyPressed();
-            if (pick == 1 || (pick == 2 && ProgressStore.StageTwoUnlocked))
+            if (pick >= 1 && pick <= 3 && ProgressStore.IsUnlocked(pick))
             {
                 StartLevel(pick);
                 return;
@@ -441,7 +509,7 @@ namespace M0.Game
             if (InputRouter.ArtQualityKeyPressed())
             {
                 ArtQuality next = ArtLibrary.Cycle();
-                Debug.Log("[M4] Art quality -> " + next
+                Debug.Log("[M5] Art quality -> " + next
                           + "  loaded: " + ArtLibrary.LoadedFrames
                           + "  missing: " + ArtLibrary.MissingFrames);
             }

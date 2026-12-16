@@ -991,15 +991,43 @@ namespace M0.Sim
 
                 DropFromEnemy(enemy);
             }
-            else if (enemy.IsBoss && enemy.Phase == 1 && enemy.Hp <= enemy.MaxHp * 0.55f)
+            else if (enemy.IsBoss)
             {
-                EnterBossPhase2(enemy);
+                if (enemy.IsOverseer)
+                {
+                    if (enemy.Phase == 1 && enemy.Hp <= enemy.MaxHp * 0.62f)
+                    {
+                        EnterBossPhase2(enemy);
+                    }
+                    else if (enemy.Phase == 2 && enemy.Hp <= enemy.MaxHp * 0.3f)
+                    {
+                        EnterBossPhase3(enemy);
+                    }
+                }
+                else if (enemy.Phase == 1 && enemy.Hp <= enemy.MaxHp * 0.55f)
+                {
+                    EnterBossPhase2(enemy);
+                }
             }
         }
 
         void EnterBossPhase2(SimEnemy boss)
         {
             boss.Phase = 2;
+            if (boss.IsOverseer)
+            {
+                // No stun for the overseer: the phase change opens the core instead, which is the
+                // damage window the whole stage teaches the player to wait for.
+                boss.CoreT = 1.8f;
+                Shake(0.5f);
+                EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
+                EmitParticles(ParticleKind.Dust, new Vector2(boss.Pos.x, Blood.GroundY), Vector2.up, 14, 1.4f);
+                SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(boss.Pos.x - 180f, 0.02f));
+                SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(boss.Pos.x + 160f, 0.02f));
+                SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 60f, 0.02f));
+                return;
+            }
+
             boss.StunT = 1.1f;
             Shake(0.5f);
             EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
@@ -1013,6 +1041,19 @@ namespace M0.Sim
 
             SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 8f, 0.02f));
             SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x + 30f, 0.02f));
+        }
+
+        void EnterBossPhase3(SimEnemy boss)
+        {
+            boss.Phase = 3;
+            boss.CoreT = 1.6f;
+            boss.SlideCd = 1.2f;
+            Shake(0.6f);
+            EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
+            EmitParticles(ParticleKind.Dust, new Vector2(boss.Pos.x, Blood.GroundY), Vector2.up, 18, 1.6f);
+            SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(boss.Pos.x - 150f, 0.02f));
+            SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 40f, 0.02f));
+            SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x + 50f, 0.02f));
         }
 
         public void HurtPlayer(SimPlayer player, float amount)
@@ -1057,8 +1098,18 @@ namespace M0.Sim
             BossActive = true;
             float guardMin = Bounds.xMin + 40f;
             float guardMax = Bounds.xMax - 40f;
-            SpawnEnemy(EnemyKind.Thrall, new Vector2(Mathf.Clamp(spawnX - 200f, guardMin, guardMax), 0.02f));
-            SpawnEnemy(EnemyKind.Thrall, new Vector2(Mathf.Clamp(spawnX + 190f, guardMin, guardMax), 0.02f));
+            if (BossKind == EnemyKind.Boss3)
+            {
+                // The final gate is held by heavies, not by two thralls. These offsets keep both of
+                // them in the clear lanes of the No.76 top floor arena.
+                SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(Mathf.Clamp(spawnX - 255f, guardMin, guardMax), 0.02f));
+                SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(Mathf.Clamp(spawnX - 25f, guardMin, guardMax), 0.02f));
+            }
+            else
+            {
+                SpawnEnemy(EnemyKind.Thrall, new Vector2(Mathf.Clamp(spawnX - 200f, guardMin, guardMax), 0.02f));
+                SpawnEnemy(EnemyKind.Thrall, new Vector2(Mathf.Clamp(spawnX + 190f, guardMin, guardMax), 0.02f));
+            }
             Shake(0.4f);
             EmitSfx(SfxId.BossRoar, Boss.Pos, 1f);
             return Boss;
