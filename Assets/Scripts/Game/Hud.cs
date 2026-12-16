@@ -69,6 +69,13 @@ namespace M0.Game
             DrawDowned();
             DrawJoinHint();
             DrawVictory();
+            if (Root.State == GameState.Credits)
+            {
+                DrawCredits();
+                GUI.color = Color.white;
+                return;
+            }
+
             if (Root.State == GameState.Results)
             {
                 DrawResults();
@@ -279,14 +286,27 @@ namespace M0.Game
             }
             else if (world.Boss != null && world.Boss.Phase >= 2)
             {
-                label = bossName + "  PHASE 2   (BACK = x2.5)";
+                label = bossName + "  PHASE " + world.Boss.Phase + PhaseHint(world);
             }
             else
             {
-                label = bossName + "  PHASE 1   (BACK = x2.5)";
+                label = bossName + "  PHASE 1" + PhaseHint(world);
             }
 
             GUI.Label(U(148f, 289f, 284f, 16f, s), label, small);
+        }
+
+        /// <summary>Stage 3 reads its own weak spot; stages 1 and 2 keep the back multiplier hint.</summary>
+        static string PhaseHint(SimWorld world)
+        {
+            if (world.Boss == null)
+            {
+                return "";
+            }
+
+            return world.Boss.IsOverseer
+                ? (world.Boss.CoreOpen ? "   CORE OPEN" : "   CORE SHUT")
+                : "   (BACK = x2.5)";
         }
 
         void DrawCheckpoint()
@@ -417,41 +437,57 @@ namespace M0.Game
             GUI.depth = -5;
             Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.03f, 0.02f, 0.02f, 0.82f));
 
-            Rect panel = U(122f, 40f, 396f, 282f, s);
+            Rect panel = U(112f, 34f, 416f, 292f, s);
             PaperPanel(panel);
 
-            GUI.Label(U(140f, 50f, 360f, 28f, s), "M4   RUN AND GUN", title);
-            GUI.Label(U(140f, 78f, 360f, 16f, s), "TWO STAGES   -   LOCAL CO-OP   -   64 u SCALE", small);
+            GUI.Label(U(130f, 42f, 380f, 28f, s), "M5   RUN AND GUN", title);
+            GUI.Label(U(130f, 70f, 380f, 16f, s), "THREE STAGES   -   LOCAL CO-OP   -   64 u SCALE", small);
 
-            if (GUI.Button(U(140f, 104f, 360f, 34f, s), "1   STAGE 1   ALLEY / STREET / BAR / PLAZA", button))
+            if (GUI.Button(U(130f, 94f, 380f, 32f, s), "1   STAGE 1   ALLEY / STREET / BAR / PLAZA", button))
             {
                 Root.StartLevel(1);
             }
 
-            bool unlocked = ProgressStore.StageTwoUnlocked;
+            bool unlockedTwo = ProgressStore.StageTwoUnlocked;
             bool previous = GUI.enabled;
-            GUI.enabled = unlocked;
-            string stageTwoLabel = unlocked
+            GUI.enabled = unlockedTwo;
+            string stageTwoLabel = unlockedTwo
                 ? "2   STAGE 2   DOCKS / WAREHOUSE / LOADING"
                 : "2   STAGE 2   LOCKED  -  CLEAR STAGE 1";
-            if (GUI.Button(U(140f, 146f, 360f, 34f, s), stageTwoLabel, button) && unlocked)
+            if (GUI.Button(U(130f, 132f, 380f, 32f, s), stageTwoLabel, button) && unlockedTwo)
             {
                 Root.StartLevel(2);
             }
 
+            bool unlockedThree = ProgressStore.StageThreeUnlocked;
+            GUI.enabled = unlockedThree;
+            string stageThreeLabel = unlockedThree
+                ? "3   STAGE 3   PARAMOUNT / BACKSTAGE / No.76"
+                : "3   STAGE 3   LOCKED  -  CLEAR STAGE 2";
+            if (GUI.Button(U(130f, 170f, 380f, 32f, s), stageThreeLabel, button) && unlockedThree)
+            {
+                Root.StartLevel(3);
+            }
+
             GUI.enabled = previous;
 
-            string best = ProgressStore.BestStageTwoTime > 0f
-                ? "BEST STAGE 2   " + Clock(ProgressStore.BestStageTwoTime)
-                : (unlocked ? "STAGE 2 UNLOCKED" : "STAGE 2 SAVED ON ARRIVAL");
-            GUI.Label(U(140f, 188f, 360f, 16f, s), best, body);
+            string bests = "BEST  1 " + Best(1) + "   2 " + Best(2) + "   3 " + Best(3);
+            GUI.Label(U(130f, 208f, 380f, 16f, s), bests, body);
+            GUI.Label(U(130f, 224f, 380f, 16f, s),
+                ProgressStore.CampaignComplete ? "CAMPAIGN COMPLETE   -   ALL STAGES OPEN" : "CLEAR A STAGE TO OPEN THE NEXT ONE", small);
 
-            GUI.Label(U(140f, 212f, 360f, 14f, s), "P1  A/D run  SPACE jump x2  SHIFT dash  CTRL roll  MOUSE fire", small);
-            GUI.Label(U(140f, 228f, 360f, 14f, s), "P1  1/2/3 weapon  R reload  G molotov  ESC pause / rebind", small);
-            GUI.Label(U(140f, 244f, 360f, 14f, s), "P2  F2 or pad START joins  ARROWS aim  ENTER fire", small);
-            GUI.Label(U(140f, 264f, 360f, 16f, s), "ESC QUITS PLAY   -   F3 ART QUALITY", small);
+            GUI.Label(U(130f, 244f, 380f, 14f, s), "P1  A/D run  SPACE jump x2  SHIFT dash  CTRL roll  MOUSE fire", small);
+            GUI.Label(U(130f, 258f, 380f, 14f, s), "P1  1/2/3 weapon  R reload  G molotov  ESC pause / rebind", small);
+            GUI.Label(U(130f, 272f, 380f, 14f, s), "P2  F2 or pad START joins  ARROWS aim  ENTER fire", small);
+            GUI.Label(U(130f, 288f, 380f, 16f, s), "1 / 2 / 3 PICK A STAGE   -   ENTER STARTS STAGE 1", small);
 
             GUI.depth = 0;
+        }
+
+        static string Best(int level)
+        {
+            float time = ProgressStore.BestTime(level);
+            return time > 0f ? Clock(time) : "--:--";
         }
 
         void DrawResults()
@@ -468,11 +504,13 @@ namespace M0.Game
             Rect panel = U(112f, 58f, 416f, 238f, s);
             PaperPanel(panel);
 
-            bool final = Root.LevelIndex == 2;
-            GUI.Label(U(130f, 68f, 380f, 26f, s),
-                final ? "MISSION COMPLETE" : "STAGE 1 CLEAR", title);
-            GUI.Label(U(130f, 96f, 380f, 16f, s),
-                world.BossName + " DOWN   -   " + (final ? "DOCKS SECURED" : "THE ALLEY IS CLEAR"), body);
+            bool final = Root.LevelIndex == 3;
+            string heading = final ? "MISSION COMPLETE" : (Root.LevelIndex == 2 ? "STAGE 2 CLEAR" : "STAGE 1 CLEAR");
+            string sub = final
+                ? "No. 76 HAS FALLEN   -   THE CAMPAIGN IS OVER"
+                : (Root.LevelIndex == 2 ? "DOCKS SECURED   -   THE TRAIL LEADS TO No. 76" : "THE ALLEY IS CLEAR");
+            GUI.Label(U(130f, 68f, 380f, 26f, s), heading, title);
+            GUI.Label(U(130f, 96f, 380f, 16f, s), world.BossName + " DOWN   -   " + sub, body);
 
             string accuracy = Mathf.RoundToInt(world.Accuracy * 100f) + "%";
             GUI.Label(U(130f, 124f, 180f, 16f, s), "TIME      " + Clock(world.RunTime), body);
@@ -495,12 +533,17 @@ namespace M0.Game
             GUI.Label(U(284f, 140f, 232f, 16f, s), coop, small);
             GUI.Label(U(284f, 158f, 232f, 16f, s),
                 Root.HasSecondPlayer ? "P2 ACTIVE AT CLEAR" : "P2 DID NOT JOIN", small);
-            GUI.Label(U(284f, 176f, 232f, 16f, s),
-                "SHOTS " + world.TotalShots + "   HITS " + world.TotalHits, small);
+            GUI.Label(U(284f, 176f, 232f, 16f, s), "SHOTS " + world.TotalShots + "   HITS " + world.TotalHits, small);
+            if (final)
+            {
+                GUI.Label(U(130f, 246f, 380f, 14f, s), "ALL STAGES UNLOCKED   -   BEST TIMES SAVED", small);
+            }
 
             bool previous = GUI.enabled;
             GUI.enabled = Root.ResultsDelay <= 0f;
-            string next = final ? "BACK TO MENU" : "CONTINUE TO STAGE 2";
+            string next = final
+                ? "ROLL CREDITS"
+                : (Root.LevelIndex == 2 ? "CONTINUE TO STAGE 3" : "CONTINUE TO STAGE 2");
             if (GUI.Button(U(130f, 202f, 380f, 34f, s), next, button))
             {
                 Root.ConfirmResults();
@@ -508,8 +551,59 @@ namespace M0.Game
 
             GUI.enabled = previous;
 
-            GUI.Label(U(130f, 248f, 380f, 16f, s),
+            GUI.Label(U(130f, 264f, 380f, 16f, s),
                 Root.ResultsDelay > 0f ? "..." : "ENTER / SPACE / PAD A", small);
+
+            GUI.depth = 0;
+        }
+
+        /// <summary>
+        /// Ending roll. The simulation stays frozen behind the panel; the text scrolls on the real
+        /// clock and the last line is the only input the player needs.
+        /// </summary>
+        void DrawCredits()
+        {
+            GUI.depth = -5;
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.03f, 0.02f, 0.02f, 0.88f));
+
+            Rect panel = U(88f, 34f, 464f, 292f, s);
+            PaperPanel(panel);
+
+            GUI.Label(U(108f, 44f, 424f, 28f, s), "M5   RUN AND GUN", title);
+            GUI.Label(U(108f, 72f, 424f, 16f, s), "THE END", body);
+
+            string[] lines =
+            {
+                "CAST",
+                "P1 / P2   THE RUNNERS",
+                "THE BUTCHER   STAGE 1",
+                "THE DOCKMASTER   STAGE 2",
+                "THE OVERSEER   STAGE 3",
+                "",
+                "STAGES",
+                "ALLEY / STREET / BAR / PLAZA",
+                "DOCKS / WAREHOUSE / LOADING",
+                "PARAMOUNT / BACKSTAGE / No. 76",
+                "",
+                "M1-M5   ONE BAD NIGHT IN SHANGHAI",
+                "ALL THREE STAGES UNLOCKED",
+                "BEST TIMES SAVED"
+            };
+
+            float scroll = Mathf.Max(0f, Root.CreditsTime - 1.1f) * 13f;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                float y = 108f + i * 15f - scroll;
+                if (y < 96f || y > 288f)
+                {
+                    continue;
+                }
+
+                bool header = lines[i].Length > 0 && (lines[i] == "CAST" || lines[i] == "STAGES");
+                GUI.Label(U(108f, y, 424f, 16f, s), lines[i], header ? body : small);
+            }
+
+            GUI.Label(U(108f, 300f, 424f, 16f, s), "ENTER / SPACE / PAD A   -   BACK TO MENU", small);
 
             GUI.depth = 0;
         }

@@ -41,8 +41,8 @@ namespace M0.Game
     /// </summary>
     public static class InputBindings
     {
-        const string KeyboardKey = "M4.binds.keyboard";
-        const string GamepadKey = "M4.binds.gamepad";
+        const string KeyboardKey = "M5.binds.keyboard";
+        const string GamepadKey = "M5.binds.gamepad";
 
         public static InputActionMap KeyboardMap { get; private set; }
         public static InputActionMap GamepadMap { get; private set; }
@@ -77,7 +77,7 @@ namespace M0.Game
 
         static void BuildKeyboard()
         {
-            KeyboardMap = new InputActionMap("M4_Keyboard");
+            KeyboardMap = new InputActionMap("M5_Keyboard");
 
             KeyMove = KeyboardMap.AddAction("Move", InputActionType.Value);
             KeyMove.AddCompositeBinding("1DAxis")
@@ -101,7 +101,7 @@ namespace M0.Game
 
         static void BuildGamepad()
         {
-            GamepadMap = new InputActionMap("M4_Gamepad");
+            GamepadMap = new InputActionMap("M5_Gamepad");
 
             PadMove = GamepadMap.AddAction("Move", InputActionType.Value, "<Gamepad>/leftStick/x");
             PadAim = GamepadMap.AddAction("Aim", InputActionType.Value, "<Gamepad>/rightStick");

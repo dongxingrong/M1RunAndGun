@@ -643,7 +643,10 @@ namespace M0.Art
             Plaza = 2,
             Docks = 3,
             Warehouse = 4,
-            Loading = 5
+            Loading = 5,
+            Paramount = 6,
+            Backstage = 7,
+            HqTop = 8
         }
 
         /// <summary>
@@ -672,6 +675,15 @@ namespace M0.Art
                     break;
                 case BackdropZone.Loading:
                     PaintLoadingBack(p, w);
+                    break;
+                case BackdropZone.Paramount:
+                    PaintParamountBack(p, w);
+                    break;
+                case BackdropZone.Backstage:
+                    PaintBackstageBack(p, w);
+                    break;
+                case BackdropZone.HqTop:
+                    PaintHqTopBack(p, w);
                     break;
                 default:
                     PaintPlazaBack(p, w);
@@ -1066,6 +1078,330 @@ namespace M0.Art
             }
 
             p.Rect(0f, 0f, w, 2.4f, ArtSpec.Ink);
+        }
+
+        // ------------------------------------------------------------ stage 3 backdrops
+
+        /// <summary>
+        /// Paramount: marquee entrance on the left, then the ballroom wall with arched night
+        /// windows, chandeliers, box seats and the curtained stage at the far end.
+        /// </summary>
+        static void PaintParamountBack(Painter p, int w)
+        {
+            p.Rect(0f, 0f, w, 344f, Blend(ArtSpec.BrickDk, ArtSpec.Brick, 0.32f));
+
+            // marble wainscot
+            p.Rect(0f, 0f, w, 96f, Blend(ArtSpec.Plaster, ArtSpec.Ink, 0.28f));
+            for (float x = 0f; x < w; x += 92f)
+            {
+                p.Rect(x, 6f, x + 2f, 90f, ArtSpec.Ink2);
+                p.Rect(x + 4f, 10f, x + 88f, 86f, Blend(ArtSpec.Paper2, ArtSpec.Plaster, 0.30f));
+                p.Rect(x + 8f, 80f, x + 84f, 84f, Blend(ArtSpec.Paper, ArtSpec.Paper2, 0.4f));
+            }
+
+            p.Rect(0f, 92f, w, 98f, ArtSpec.Ink);
+            p.Rect(0f, 96f, w, 342f, Blend(ArtSpec.Plaster, ArtSpec.Ink, 0.18f));
+
+            // ---- entrance bay: doors, canopy, vertical neon sign, carpet
+            p.Rect(34f, 0f, 586f, 250f, ArtSpec.Ink);
+            p.Rect(40f, 0f, 580f, 244f, Blend(ArtSpec.Wood, ArtSpec.Ink, 0.25f));
+            p.Rect(150f, 0f, 470f, 210f, ArtSpec.Ink);
+            p.Rect(156f, 0f, 464f, 204f, Blend(ArtSpec.Wood, ArtSpec.Brick, 0.25f));
+            p.Rect(300f, 0f, 306f, 204f, ArtSpec.Ink);
+            p.Rect(176f, 96f, 286f, 178f, ArtSpec.Window);
+            p.Rect(320f, 96f, 430f, 178f, ArtSpec.Window);
+            p.Rect(176f, 96f, 286f, 100f, ArtSpec.Ink);
+            p.Rect(320f, 96f, 430f, 100f, ArtSpec.Ink);
+            p.Disc(266f, 88f, 5f, ArtSpec.Brass);
+            p.Disc(346f, 88f, 5f, ArtSpec.Brass);
+
+            p.Rect(20f, 214f, 600f, 252f, ArtSpec.Ink);
+            p.Rect(26f, 218f, 594f, 246f, ArtSpec.Brass);
+            for (float bx = 40f; bx < 588f; bx += 22f)
+            {
+                p.Disc(bx, 232f, 5f, ArtSpec.Lamp);
+            }
+
+            p.Rect(62f, 258f, 112f, 340f, ArtSpec.Ink);
+            p.Rect(68f, 264f, 106f, 334f, ArtSpec.Crimson);
+            for (float sy = 272f; sy < 330f; sy += 12f)
+            {
+                p.Rect(76f, sy, 98f, sy + 6f, ArtSpec.Gold);
+            }
+
+            p.Rect(250f, 0f, 360f, 8f, ArtSpec.Crimson);
+            for (float cx = 254f; cx < 358f; cx += 12f)
+            {
+                p.Rect(cx, 2f, cx + 6f, 6f, ArtSpec.BloodDk);
+            }
+
+            p.Rect(620f, 0f, 630f, 344f, ArtSpec.Ink2);
+
+            // ---- ballroom: arched windows, pilasters, box seats, chandeliers
+            for (float wx = 700f; wx < w - 260f; wx += 300f)
+            {
+                p.Rect(wx, 110f, wx + 150f, 268f, ArtSpec.Ink);
+                p.Disc(wx + 75f, 268f, 75f, ArtSpec.Ink);
+                p.Rect(wx + 5f, 115f, wx + 145f, 264f, ArtSpec.Sky0);
+                p.Disc(wx + 75f, 264f, 70f, ArtSpec.Sky0);
+
+                p.Rect(wx + 5f, 115f, wx + 145f, 152f, Blend(ArtSpec.Sky0, ArtSpec.Sky1, 0.55f));
+                for (float bx = wx + 12f; bx < wx + 140f; bx += 24f)
+                {
+                    float bh = 18f + ((int)(bx / 24f) % 3) * 10f;
+                    p.Rect(bx, 115f, bx + 16f, 115f + bh, ArtSpec.Iron);
+                    if (((int)(bx / 24f)) % 4 == 0)
+                    {
+                        p.Rect(bx + 4f, 121f, bx + 8f, 126f, ArtSpec.Window);
+                    }
+                }
+
+                p.Disc(wx + 108f, 226f, 13f, ArtSpec.Moon);
+                p.Rect(wx + 72f, 115f, wx + 78f, 332f, ArtSpec.Ink);
+                p.Rect(wx + 5f, 192f, wx + 145f, 197f, ArtSpec.Ink);
+
+                p.Rect(wx + 150f, 0f, wx + 168f, 338f, ArtSpec.Ink2);
+                p.Rect(wx + 154f, 0f, wx + 160f, 338f, ArtSpec.Brass);
+            }
+
+            for (float bx = 690f; bx < w - 200f; bx += 300f)
+            {
+                p.Rect(bx, 168f, bx + 150f, 206f, ArtSpec.Ink);
+                p.Rect(bx + 4f, 172f, bx + 146f, 202f, Blend(ArtSpec.Crimson, ArtSpec.BloodDk, 0.35f));
+                p.Rect(bx + 4f, 198f, bx + 146f, 202f, ArtSpec.Gold);
+                p.Rect(bx + 20f, 178f, bx + 26f, 198f, ArtSpec.BloodDk);
+                p.Rect(bx + 74f, 178f, bx + 80f, 198f, ArtSpec.BloodDk);
+                p.Rect(bx + 124f, 178f, bx + 130f, 198f, ArtSpec.BloodDk);
+            }
+
+            for (float cx = 760f; cx < w - 260f; cx += 300f)
+            {
+                p.Capsule(cx, 340f, cx, 316f, 1.6f, ArtSpec.Ink);
+                p.Disc(cx, 308f, 16f, ArtSpec.Brass);
+                p.Disc(cx, 308f, 12f, ArtSpec.Ink);
+                for (int i = 0; i < 6; i++)
+                {
+                    float ax = cx + Mathf.Cos(i * Mathf.PI / 3f) * 14f;
+                    float ay = 308f + Mathf.Sin(i * Mathf.PI / 3f) * 14f;
+                    p.Disc(ax, ay, 4f, ArtSpec.Lamp);
+                }
+
+                p.Disc(cx, 288f, 5f, ArtSpec.Lamp);
+            }
+
+            // ---- stage at the far end: curtain folds and a gold valance
+            float stageX = w - 260f;
+            p.Rect(stageX, 0f, w, 330f, ArtSpec.Ink);
+            for (float cx = stageX + 6f; cx < w - 4f; cx += 26f)
+            {
+                p.Rect(cx, 0f, cx + 20f, 320f, Blend(ArtSpec.Crimson, ArtSpec.BloodDk, 0.25f));
+                p.Rect(cx + 16f, 0f, cx + 20f, 320f, ArtSpec.BloodDk);
+            }
+
+            p.Rect(stageX, 300f, w, 316f, ArtSpec.Gold);
+            p.Rect(stageX, 296f, w, 300f, ArtSpec.Ink);
+            for (float cx = stageX + 10f; cx < w - 10f; cx += 34f)
+            {
+                p.Disc(cx, 308f, 4f, ArtSpec.Lamp);
+            }
+
+            p.Rect(0f, 330f, w, 344f, ArtSpec.Ink2);
+            p.Rect(0f, 344f, w, 344f, ArtSpec.Ink);
+            p.Rect(0f, 0f, w, 2.4f, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.4f, 344f, ArtSpec.Ink);
+            p.Rect(w - 2.4f, 0f, w, 344f, ArtSpec.Ink);
+        }
+
+        /// <summary>Backstage: brick corridor, dressing room doors, mirror bays and pipe runs.</summary>
+        static void PaintBackstageBack(Painter p, int w)
+        {
+            p.Rect(0f, 0f, w, 330f, Blend(ArtSpec.BrickDk, ArtSpec.Ink, 0.18f));
+            for (float y = 40f; y < 320f; y += 14f)
+            {
+                p.Rect(0f, y, w, y + 1.4f, Blend(ArtSpec.BrickDk, ArtSpec.Ink, 0.45f));
+            }
+
+            for (float x = 0f; x < w; x += 26f)
+            {
+                p.Rect(x, 40f, x + 1.2f, 320f, Blend(ArtSpec.BrickDk, ArtSpec.Ink, 0.35f));
+            }
+
+            p.Rect(0f, 0f, w, 40f, ArtSpec.Wood);
+            p.Rect(0f, 36f, w, 40f, ArtSpec.Ink);
+
+            p.Rect(0f, 318f, w, 344f, ArtSpec.Ink2);
+            p.Capsule(0f, 306f, w, 306f, 3f, ArtSpec.Iron);
+            p.Capsule(0f, 292f, w, 292f, 2f, Blend(ArtSpec.Iron, ArtSpec.Ink, 0.35f));
+
+            System.Random rng = new System.Random(76076);
+            int bay = 0;
+            for (float x = 60f; x < w - 180f; x += 290f)
+            {
+                if (bay % 2 == 0)
+                {
+                    // dressing room door with a star plate
+                    p.Rect(x, 40f, x + 96f, 220f, ArtSpec.Ink);
+                    p.Rect(x + 4f, 44f, x + 92f, 216f, Blend(ArtSpec.Wood, ArtSpec.Ink, 0.22f));
+                    p.Rect(x + 12f, 120f, x + 84f, 200f, ArtSpec.Ink2);
+                    p.Disc(x + 48f, 208f, 13f, ArtSpec.Gold);
+                    p.Rect(x + 42f, 190f, x + 54f, 226f, ArtSpec.Gold);
+                    p.Rect(x + 26f, 202f, x + 70f, 214f, ArtSpec.Gold);
+                    p.Disc(x + 48f, 208f, 7f, Blend(ArtSpec.Wood, ArtSpec.Ink, 0.3f));
+                    p.Rect(x + 76f, 96f, x + 84f, 112f, ArtSpec.Brass);
+                }
+                else
+                {
+                    // mirror bay ringed with bulbs
+                    p.Rect(x, 60f, x + 120f, 230f, ArtSpec.Ink);
+                    p.Rect(x + 5f, 65f, x + 115f, 225f, Blend(ArtSpec.Window, ArtSpec.Paper2, 0.55f));
+                    p.Rect(x + 5f, 65f, x + 10f, 225f, ArtSpec.Paper);
+                    p.Rect(x + 56f, 65f, x + 60f, 225f, ArtSpec.Paper2);
+                    for (float by = 72f; by < 222f; by += 22f)
+                    {
+                        p.Disc(x + 2f, by, 4f, ArtSpec.Lamp);
+                        p.Disc(x + 118f, by, 4f, ArtSpec.Lamp);
+                    }
+
+                    p.Rect(x + 22f, 230f, x + 98f, 238f, ArtSpec.Brass);
+                }
+
+                float lampX = x + 160f;
+                if (lampX < w - 20f)
+                {
+                    p.Capsule(lampX, 318f, lampX, 290f, 1.4f, ArtSpec.Ink);
+                    p.Disc(lampX, 282f, 10f, ArtSpec.Ink);
+                    p.Disc(lampX, 282f, 7f, ArtSpec.Lamp);
+                }
+
+                if (rng.NextDouble() < 0.55 && x + 250f < w)
+                {
+                    // costume rack silhouette
+                    float rx = x + 200f;
+                    p.Capsule(rx, 150f, rx + 60f, 150f, 2.4f, ArtSpec.Ink);
+                    p.Capsule(rx, 150f, rx, 112f, 1.6f, ArtSpec.Ink);
+                    p.Capsule(rx + 60f, 150f, rx + 60f, 112f, 1.6f, ArtSpec.Ink);
+                    for (int c = 0; c < 3; c++)
+                    {
+                        Color cloth = c == 0 ? ArtSpec.Jade : (c == 1 ? ArtSpec.Crimson : ArtSpec.Plaster);
+                        p.Rect(rx + 8f + c * 18f, 96f, rx + 20f + c * 18f, 148f, cloth);
+                    }
+                }
+
+                bay++;
+            }
+
+            for (float px = 120f; px < w; px += 420f)
+            {
+                p.Rect(px, 236f, px + 90f, 300f, ArtSpec.Ink);
+                p.Rect(px + 4f, 240f, px + 86f, 296f, ArtSpec.Paper2);
+                p.Rect(px + 10f, 270f, px + 80f, 290f, ArtSpec.Crimson);
+                p.Rect(px + 10f, 250f, px + 60f, 254f, ArtSpec.Ink2);
+                p.Rect(px + 10f, 260f, px + 72f, 263f, ArtSpec.Ink2);
+            }
+
+            p.Rect(0f, 0f, w, 2.4f, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.4f, 344f, ArtSpec.Ink);
+            p.Rect(w - 2.4f, 0f, w, 344f, ArtSpec.Ink);
+        }
+
+        /// <summary>No. 76 top floor: dark panelling, night windows, a map board and the 76 seal.</summary>
+        static void PaintHqTopBack(Painter p, int w)
+        {
+            p.Rect(0f, 0f, w, 344f, Blend(ArtSpec.Wood, ArtSpec.Ink, 0.52f));
+            for (float x = 0f; x < w; x += 18f)
+            {
+                p.Rect(x, 34f, x + 1.2f, 330f, ArtSpec.Ink2);
+            }
+
+            for (float x = 0f; x < w; x += 140f)
+            {
+                p.Rect(x, 44f, x + 132f, 320f, Blend(ArtSpec.Wood, ArtSpec.Ink, 0.62f));
+                p.Rect(x, 44f, x + 3f, 320f, ArtSpec.Ink);
+                p.Rect(x + 129f, 44f, x + 132f, 320f, ArtSpec.Ink);
+                p.Rect(x, 316f, x + 132f, 320f, ArtSpec.Ink);
+                p.Rect(x, 44f, x + 132f, 48f, ArtSpec.Ink);
+                p.Rect(x + 14f, 290f, x + 118f, 294f, ArtSpec.Brass);
+            }
+
+            p.Rect(0f, 0f, w, 34f, ArtSpec.Iron);
+            p.Rect(0f, 30f, w, 34f, ArtSpec.Ink);
+
+            // night windows with a skyline
+            for (float wx = 120f; wx < w - 240f; wx += 420f)
+            {
+                p.Rect(wx, 120f, wx + 200f, 300f, ArtSpec.Ink);
+                p.Rect(wx + 6f, 126f, wx + 194f, 294f, ArtSpec.Sky0);
+                p.Rect(wx + 6f, 126f, wx + 194f, 180f, Blend(ArtSpec.Sky0, ArtSpec.Sky1, 0.5f));
+                for (float bx = wx + 12f; bx < wx + 188f; bx += 26f)
+                {
+                    float bh = 22f + ((int)(bx / 26f) % 4) * 16f;
+                    p.Rect(bx, 126f, bx + 18f, 126f + bh, ArtSpec.Iron);
+                    if (((int)(bx / 26f)) % 3 == 0)
+                    {
+                        p.Rect(bx + 5f, 136f, bx + 10f, 142f, ArtSpec.Window);
+                    }
+                }
+
+                p.Disc(wx + 160f, 262f, 11f, ArtSpec.Moon);
+                p.Rect(wx + 96f, 126f, wx + 102f, 300f, ArtSpec.Ink);
+                p.Rect(wx + 6f, 210f, wx + 194f, 216f, ArtSpec.Ink);
+                p.Rect(wx - 8f, 120f, wx + 4f, 300f, ArtSpec.Brass);
+                p.Rect(wx + 196f, 120f, wx + 208f, 300f, ArtSpec.Brass);
+            }
+
+            // map board with red pins and paper strips
+            float mapX = 260f;
+            p.Rect(mapX, 150f, mapX + 300f, 300f, ArtSpec.Ink);
+            p.Rect(mapX + 6f, 156f, mapX + 294f, 294f, ArtSpec.Paper2);
+            for (float gy = 176f; gy < 288f; gy += 26f)
+            {
+                p.Rect(mapX + 6f, gy, mapX + 294f, gy + 1.2f, ArtSpec.Smoke);
+            }
+
+            for (float gx = mapX + 32f; gx < mapX + 280f; gx += 44f)
+            {
+                p.Rect(gx, 156f, gx + 1.2f, 294f, ArtSpec.Smoke);
+            }
+
+            p.Rect(mapX + 60f, 210f, mapX + 190f, 216f, ArtSpec.Crimson);
+            p.Rect(mapX + 120f, 190f, mapX + 126f, 250f, ArtSpec.Crimson);
+            p.Disc(mapX + 120f, 214f, 5f, ArtSpec.Gold);
+            p.Disc(mapX + 196f, 254f, 4f, ArtSpec.Crimson);
+            p.Disc(mapX + 226f, 196f, 4f, ArtSpec.Crimson);
+
+            // No. 76 seal
+            float sealX = mapX + 430f;
+            p.Rect(sealX - 70f, 170f, sealX + 70f, 300f, ArtSpec.Ink);
+            p.Rect(sealX - 64f, 176f, sealX + 64f, 294f, Blend(ArtSpec.Crimson, ArtSpec.BloodDk, 0.3f));
+            p.Disc(sealX, 238f, 44f, ArtSpec.Gold);
+            p.Disc(sealX, 238f, 36f, Blend(ArtSpec.Crimson, ArtSpec.BloodDk, 0.15f));
+            p.Rect(sealX - 26f, 232f, sealX + 26f, 242f, ArtSpec.Gold);
+            p.Rect(sealX - 6f, 206f, sealX + 6f, 268f, ArtSpec.Gold);
+
+            // radio desk and cabinets
+            for (float rx = 900f; rx < w - 300f; rx += 520f)
+            {
+                p.Rect(rx, 34f, rx + 240f, 140f, ArtSpec.Ink);
+                p.Rect(rx + 4f, 40f, rx + 236f, 136f, Blend(ArtSpec.Iron, ArtSpec.Ink, 0.35f));
+                p.Disc(rx + 48f, 96f, 16f, ArtSpec.Ink2);
+                p.Disc(rx + 48f, 96f, 3f, ArtSpec.Lamp);
+                p.Rect(rx + 90f, 78f, rx + 200f, 116f, ArtSpec.Ink2);
+                p.Rect(rx + 96f, 84f, rx + 194f, 110f, Blend(ArtSpec.Window, ArtSpec.Brass, 0.4f));
+                p.Capsule(rx + 200f, 140f, rx + 236f, 250f, 1.6f, ArtSpec.Brass);
+                p.Disc(rx + 236f, 254f, 4f, ArtSpec.Lantern);
+            }
+
+            for (float cx = 620f; cx < w; cx += 380f)
+            {
+                p.Capsule(cx, 330f, cx, 306f, 1.6f, ArtSpec.Ink);
+                p.Disc(cx, 300f, 12f, ArtSpec.Brass);
+                p.Disc(cx, 300f, 8f, ArtSpec.Lamp);
+            }
+
+            p.Rect(0f, 330f, w, 344f, ArtSpec.Ink);
+            p.Rect(0f, 0f, w, 2.4f, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.4f, 344f, ArtSpec.Ink);
+            p.Rect(w - 2.4f, 0f, w, 344f, ArtSpec.Ink);
         }
 
         // ------------------------------------------------------------ helpers

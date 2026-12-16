@@ -28,11 +28,20 @@ namespace M0.Game
         SpriteRenderer hpFill;
         SpriteRenderer weakSpot;
         SpriteRenderer eliteSash;
+        SpriteRenderer heavyPlate;
+        SpriteRenderer heavyBelt;
+        SpriteRenderer core;
         SpriteRenderer gunL;
         SpriteRenderer gunR;
 
         /// <summary>Cool iron wash that separates the dockmaster from the butcher silhouette.</summary>
         static readonly Color DockmasterTint = new Color(0.74f, 0.82f, 0.88f, 1f);
+
+        /// <summary>Warm brass wash and a chest core for the stage 3 overseer.</summary>
+        static readonly Color OverseerTint = new Color(1f, 0.90f, 0.74f, 1f);
+
+        /// <summary>Steel wash for the armored stage 3 heavy.</summary>
+        static readonly Color HeavyTint = new Color(0.86f, 0.90f, 0.94f, 1f);
 
         string action = "idle";
         float animTime;
@@ -115,13 +124,23 @@ namespace M0.Game
                 return;
             }
 
+            if (model.IsOverseer)
+            {
+                // The overseer hides its weak spot in the chest, so the core takes the place of the
+                // back plate and the HUD line reports whether it is currently open.
+                core = SpriteFactory.CreateQuad(transform, "Core", new Vector2(10f, 12f), ArtSpec.Gold, BaseOrder + 5);
+                core.transform.localPosition = new Vector3(0f, 48f, 0f);
+                return;
+            }
+
             weakSpot = SpriteFactory.CreateQuad(transform, "WeakSpot", new Vector2(7f, 13f), ArtSpec.Brass, BaseOrder + 3);
             weakSpot.transform.localPosition = new Vector3(0f, 54f, 0f);
         }
 
         /// <summary>
         /// Stage 2 read at a glance: elites get a gold band across the chest, the dockmaster gets a
-        /// pair of Thompson quads so the twin burst has a visible source.
+        /// pair of Thompson quads so the twin burst has a visible source. Stage 3 adds a steel chest
+        /// plate to the heavy and carries the same twin guns on the overseer.
         /// </summary>
         void BuildKindAccents()
         {
@@ -132,7 +151,17 @@ namespace M0.Game
                 eliteSash.transform.localPosition = new Vector3(0f, 34f, 0f);
             }
 
-            if (!model.IsDockmaster)
+            if (model.IsHeavy)
+            {
+                heavyPlate = SpriteFactory.CreateQuad(transform, "HeavyPlate",
+                    new Vector2(model.Size.x + 6f, 22f), ArtSpec.Iron, BaseOrder + 4);
+                heavyPlate.transform.localPosition = new Vector3(0f, 36f, 0f);
+                heavyBelt = SpriteFactory.CreateQuad(transform, "HeavyBelt",
+                    new Vector2(model.Size.x * 0.8f, 4f), ArtSpec.Brass, BaseOrder + 5);
+                heavyBelt.transform.localPosition = new Vector3(0f, 25f, 0f);
+            }
+
+            if (!model.IsDockmaster && !model.IsOverseer)
             {
                 return;
             }
@@ -173,7 +202,7 @@ namespace M0.Game
                 frame.sprite = clip;
                 frame.sortingOrder = order;
                 frame.flipX = model.Facing < 0;
-                Color tint = flash ? ArtSpec.WhiteHot : (model.IsDockmaster ? DockmasterTint : Color.white);
+                Color tint = flash ? ArtSpec.WhiteHot : BaseTint();
                 tint.a = alpha;
                 frame.color = tint;
             }
@@ -181,11 +210,9 @@ namespace M0.Game
             {
                 Color baseColor = flash ? ArtSpec.WhiteHot : ArtSpec.FactionOf(model.ArtId).Base;
                 Color headColor = flash ? ArtSpec.WhiteHot : ArtSpec.FactionOf(model.ArtId).Light;
-                if (model.IsDockmaster)
-                {
-                    baseColor *= DockmasterTint;
-                    headColor *= DockmasterTint;
-                }
+                Color tint = BaseTint();
+                baseColor *= tint;
+                headColor *= tint;
 
                 baseColor.a = alpha;
                 headColor.a = alpha;
@@ -205,6 +232,34 @@ namespace M0.Game
                 weakSpot.transform.localPosition = new Vector3(-model.Facing * 15f, 54f, 0f);
                 weakSpot.sortingOrder = order + 2;
                 weakSpot.color = model.BackHitT > 0f ? ArtSpec.WhiteHot : ArtSpec.Brass;
+            }
+
+            if (core != null)
+            {
+                core.sortingOrder = order + 5;
+                float pulse = model.CoreOpen ? 1f + Mathf.Sin(Time.time * 18f) * 0.12f : 0.62f;
+                core.transform.localScale = new Vector3(pulse, pulse, 1f);
+                Color coreColor = model.CoreOpen
+                    ? (model.BackHitT > 0f ? ArtSpec.WhiteHot : ArtSpec.Gold)
+                    : ArtSpec.Iron;
+                coreColor.a = alpha;
+                core.color = coreColor;
+            }
+
+            if (heavyPlate != null)
+            {
+                heavyPlate.sortingOrder = order + 4;
+                Color plate = flash ? ArtSpec.WhiteHot : ArtSpec.Iron;
+                plate.a = alpha;
+                heavyPlate.color = plate;
+            }
+
+            if (heavyBelt != null)
+            {
+                heavyBelt.sortingOrder = order + 5;
+                Color belt = flash ? ArtSpec.WhiteHot : ArtSpec.Brass;
+                belt.a = alpha;
+                heavyBelt.color = belt;
             }
 
             if (eliteSash != null)
@@ -229,6 +284,16 @@ namespace M0.Game
             }
         }
 
+        Color BaseTint()
+        {
+            if (model.IsDockmaster)
+            {
+                return DockmasterTint;
+            }
+
+            return model.IsOverseer ? OverseerTint : (model.IsHeavy ? HeavyTint : Color.white);
+        }
+
         Sprite PickFrame(float dt)
         {
             string next;
@@ -245,7 +310,8 @@ namespace M0.Game
                 next = "hurt";
             }
             else if ((model.Kind == EnemyKind.Gunner || model.Kind == EnemyKind.EliteGunner
-                      || model.Kind == EnemyKind.Boss2) && model.State == EnemyState.Aim)
+                      || model.Kind == EnemyKind.HeavyGunner || model.Kind == EnemyKind.Boss2
+                      || model.Kind == EnemyKind.Boss3) && model.State == EnemyState.Aim)
             {
                 next = "fire";
             }

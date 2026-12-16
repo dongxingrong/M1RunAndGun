@@ -25,7 +25,9 @@ namespace M0.Game
         public Camera Cam;
 
         Vector2 lastAim = Vector2.right;
+#if ENABLE_INPUT_SYSTEM
         bool aimLocked;
+#endif
 
         public InputSnapshot Sample(Vector2 playerPos)
         {
@@ -352,7 +354,7 @@ namespace M0.Game
             return false;
         }
 
-        /// <summary>Boot menu stage pick: 1 or 2, zero when no stage key was pressed.</summary>
+        /// <summary>Boot menu stage pick: 1, 2 or 3, zero when no stage key was pressed.</summary>
         public static int LevelSelectKeyPressed()
         {
             Keyboard kb = Keyboard.current;
@@ -366,7 +368,12 @@ namespace M0.Game
                 return 1;
             }
 
-            return kb.digit2Key.wasPressedThisFrame ? 2 : 0;
+            if (kb.digit2Key.wasPressedThisFrame)
+            {
+                return 2;
+            }
+
+            return kb.digit3Key.wasPressedThisFrame ? 3 : 0;
         }
 #elif ENABLE_LEGACY_INPUT_MANAGER
         Vector2 LegacyMouseAim(Vector2 playerPos)
@@ -553,7 +560,12 @@ namespace M0.Game
                 return 1;
             }
 
-            return Input.GetKeyDown(KeyCode.Alpha2) ? 2 : 0;
+            if (Input.GetKeyDown(KeyCode.Alpha2))
+            {
+                return 2;
+            }
+
+            return Input.GetKeyDown(KeyCode.Alpha3) ? 3 : 0;
         }
 #else
         public static int GamepadCount
