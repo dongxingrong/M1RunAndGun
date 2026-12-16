@@ -441,7 +441,7 @@ namespace M0.Art
                 dst = new Rect(0f, (screen.height - h) * 0.5f, screen.width, h);
             }
 
-            Stretch(dst, texture, Color.white);
+            Blit(dst, texture, 0f, 0f, 1f, 1f, Color.white);
         }
 
         /// <summary>Ink veil so HUD text stays legible over the world / backdrop.</summary>

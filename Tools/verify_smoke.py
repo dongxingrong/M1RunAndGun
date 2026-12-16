@@ -289,6 +289,70 @@ def check_input():
     ok("HelpKeyPressed" not in step, "F1 is still stuck inside the fixed step")
 
 
+def split_args(text):
+    """Splits a C# argument list on top-level commas."""
+    args = []
+    depth = 0
+    current = ""
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            args.append(current)
+            current = ""
+        else:
+            current += ch
+    args.append(current)
+    return [a.strip() for a in args]
+
+
+def check_ui_types():
+    """M12 fix guard: a Texture2D must never reach a GUI overload that takes a string."""
+    ui = read("Assets/Scripts/Art/UiSkin.cs")
+    ok("Stretch(dst, texture" not in ui,
+       "Cover passes a Texture2D to Stretch(Rect, string, Color) again")
+    ok("Blit(dst, texture, 0f, 0f, 1f, 1f, Color.white);" in ui,
+       "Cover no longer blits the plate texture directly")
+
+    texture_names = set()
+    sources = {}
+    for base in ("Assets/Scripts", "Assets/Editor"):
+        for dirpath, _, names in os.walk(os.path.join(ROOT, base)):
+            for name in names:
+                if not name.endswith(".cs"):
+                    continue
+                path = os.path.join(dirpath, name)
+                src = open(path, encoding="utf-8").read()
+                sources[path] = src
+                texture_names.update(re.findall(r"Texture2D\s+([A-Za-z_]\w*)", src))
+
+    for path, src in sources.items():
+        short = os.path.relpath(path, ROOT)
+        for match in re.finditer(r"GUI\.(Label|Box|Button)\((.*?)\);", src, re.S):
+            args = split_args(match.group(2))
+            if len(args) < 2:
+                continue
+            head = args[1].split(".")[0].strip()
+            ok(head not in texture_names,
+               "%s passes the Texture2D '%s' to GUI.%s" % (short, head, match.group(1)))
+        for match in re.finditer(r"UiSkin\.(Stretch|Image|Slice|Icon|Story)\((.*?)\);", src, re.S):
+            args = split_args(match.group(2))
+            if len(args) < 2:
+                continue
+            head = args[1].split(".")[0].strip()
+            ok(head not in texture_names,
+               "%s passes the Texture2D '%s' to UiSkin.%s" % (short, head, match.group(1)))
+
+    game_root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("AudioDirector audioDirector;" in game_root, "GameRoot lost the renamed audioDirector field")
+    ok(re.search(r"^\s*AudioDirector\s+audio\s*;", game_root, re.M) is None,
+       "GameRoot declares 'audio', which hides Component.audio (CS0108)")
+    ok("audioDirector = gameObject.AddComponent<AudioDirector>();" in game_root,
+       "GameRoot does not assign audioDirector")
+
+
 def main():
     check_stages()
     check_campaign()
@@ -301,6 +365,7 @@ def main():
     check_gc_audit()
     check_build_settings()
     check_input()
+    check_ui_types()
 
     print("offline smoke checks: %d" % checks)
     if problems:

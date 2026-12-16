@@ -44,7 +44,7 @@ namespace M0.Game
         Hud hud;
         PauseMenu pauseMenu;
         SfxPlayer sfx;
-        AudioDirector audio;
+        AudioDirector audioDirector;
         SettingsPanel settings;
         ParticleFx particles;
         PickupView pickupView;
@@ -134,8 +134,8 @@ namespace M0.Game
             particles = gameObject.AddComponent<ParticleFx>();
             pickupView = gameObject.AddComponent<PickupView>();
 
-            audio = gameObject.AddComponent<AudioDirector>();
-            sfx = audio.Sfx;
+            audioDirector = gameObject.AddComponent<AudioDirector>();
+            sfx = audioDirector.Sfx;
 
             hud = gameObject.AddComponent<Hud>();
             hud.Root = this;
@@ -172,11 +172,11 @@ namespace M0.Game
                 pauseMenu.SetPaused(false);
             }
 
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.StopSfx();
-                audio.SetPaused(false);
-                audio.PlayMenu();
+                audioDirector.StopSfx();
+                audioDirector.SetPaused(false);
+                audioDirector.PlayMenu();
             }
         }
 
@@ -303,11 +303,11 @@ namespace M0.Game
             // Autosave: standing on a stage is the only unlock condition.
             ProgressStore.Unlock(levelIndex);
 
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.StopSfx();
-                audio.SetPaused(false);
-                audio.PlayLevel(levelIndex);
+                audioDirector.StopSfx();
+                audioDirector.SetPaused(false);
+                audioDirector.PlayLevel(levelIndex);
             }
 
             Debug.Log("[M5] " + label + " started (" + zone + ")  players: " + players.Count);
@@ -338,9 +338,9 @@ namespace M0.Game
             {
                 state = GameState.Credits;
                 creditsT = 0f;
-                if (audio != null)
+                if (audioDirector != null)
                 {
-                    audio.PlayMenu();
+                    audioDirector.PlayMenu();
                 }
             }
         }
@@ -355,9 +355,9 @@ namespace M0.Game
             state = GameState.Results;
             resultsDelay = 1.4f;
             campaignClear = levelIndex == 3;
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.FadeOutMusic(0.6f);
+                audioDirector.FadeOutMusic(0.6f);
             }
 
             ProgressStore.RecordClear(levelIndex, world.RunTime);
@@ -559,9 +559,9 @@ namespace M0.Game
             }
 
             bool paused = pauseMenu != null && pauseMenu.Paused;
-            if (audio != null)
+            if (audioDirector != null)
             {
-                audio.SetPaused(paused);
+                audioDirector.SetPaused(paused);
             }
 
             if (!paused)
