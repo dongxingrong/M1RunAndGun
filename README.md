@@ -1,28 +1,140 @@
-# M7 Run And Gun
+# M8 Run And Gun
 
-M7 在 M6 的正式美术批次之上做 **P2 补齐 + 运行时接入**：M6 已出但没接的特效 PNG 现在真正驱动 `BloodView` / `FxView` / `ParticleFx`；补上 4 个 128×64 武器挂件与主角 **8 方向射击躯干帧**；`spy` / `ijaspy` 从 PH 占位换成正式帧。角色 64u / Boss 96u 比例、碰撞盒、玩法数值一律未动。详见 §0。
+M8 在 M7 之上补 **P2-1 分区背景 + P1-6 掩体图集**，并修掉 M7 遗留的"上/下瞄准枪管穿头"。所有分区背景是 640×360 的五层视差 PNG（L0 0 / L1 0.18 / L2 0.42 / L3 1.0 / L4 1.25 + FX 0.5），按 `BackdropZone` 切换，缺图自动落回 M2 的程序化画法；四档掩体（木/金属/砖石/爆炸物）换成"完好 / 受损 / 破碎 + 碎片"四态图，碰撞尺寸与 `SimProp` 完全未改。角色比例、碰撞盒、玩法数值一律未动。详见 §0。
 
 M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏物分级 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效与粒子、M4 补上第二关与关卡流转之后，M5 收束成一条完整战役：
 
-- 新增约 **5200 u** 的第三关：**百乐门入口与舞厅 → 后台走廊与化妆间 → No.76 总部顶层**，三段式推进，配三张新的程序化占位背景。
+- 第三关：**百乐门入口与舞厅 → 后台走廊与化妆间 → No.76 总部顶层**，三段式推进。
 - 敌人组合再升级：新增 **重装枪手**（正面装甲、五连发），第三关 20 波按区域递进。
-- 关底最终 Boss **THE OVERSEER**：三阶段，滑步保距 + 点射 / 扇形弹幕 + 核心弱点 + 两次召唤，不沿用屠夫或码头主的任何 Boss 配置。
+- 关底最终 Boss **THE OVERSEER**：三阶段，滑步保距 + 点射 / 扇形弹幕 + 核心弱点 + 两次召唤。
 - Boss 死亡 → **结局结算** → **滚动字幕** → 回主菜单；三关全部解锁，三关各自保存最快时间。
-- 主菜单可从三关中任选一关；双人、检查点、暂停与重绑、掉落、可破坏物在第三关全部可用。
 
-音频仍然全部运行时合成；背景、平台、UI 面板仍由 `ArtDraw` 程序化绘制。角色与特效已改为读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**，删掉整个 `Art/` 目录游戏也能跑，只是回到 M5 的纯代码画面。
+音频仍然全部运行时合成；UI 面板仍由 `ArtDraw` 程序化绘制。角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**，删掉整个 `Art/` 目录游戏也能跑，只是回到 M5/M7 的纯代码画面。
 
 - 引擎：Unity **6000.0.58f1**
 - 包：只依赖 **Cinemachine 2.9.7** 与 **Input System 1.7.0**（Universal RP 不启用）
 - 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
 - 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m7-art-p2`
-- 基线：`origin/feature/m6-art-p1` @ `46aff9e`（M7 从 M6 美术分支新建，玩法代码未改）
-- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库落实 P1 的第一批 + P2 的敌种 / 武器 / 特效接入
+- 分支：`feature/m8-scenes`
+- 基线：`origin/feature/m7-art-p2` @ `2e75ea9`（M8 从 M7 美术分支新建，玩法代码未改）
+- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库落实 P2-1 分区背景、P1-6 掩体图集与瞄准挂点修复
 
 ---
 
-## 0. M7 美术 P2（本次交付）
+## 0. M8 场景与掩体（本次交付）
+
+三件事：**十套分区背景（9 个既有 BackdropZone + 新增巷口）**、**四档掩体三态加碎片**、**上/下瞄准枪管穿头修复**。
+
+> 关于"九套"：规范 P2-1 的 9 套按既有 `BackdropZone` 计（街道/酒吧/广场/码头/仓库/装卸/百乐门/后台/顶层）。任务清单把第一关的**巷口**也单列，所以本批实际出 **10 套**：新增 `BackdropZone.Alley = 9`，第一关 0–1300 不再裸用视差城市，而是有自己的巷口玩法层。多出的一套不影响任何既有分区。
+
+### 0.1 交付物
+
+| 内容 | 位置 | 数量 |
+| --- | --- | --- |
+| 分区背景层（640×360） | `Assets/Resources/Art/Env/` | **60 张**（10 区 × sky/far/mid/play/fore/fx） |
+| 掩体图（PPU 4） | `Assets/Resources/Art/Cover/` | **16 张**（4 档 × intact/broken/ruined/debris） |
+| 掩体图集页 + 切图清单 | `Assets/Resources/Art/Cover/cover_atlas_{kind}.png/.json` | 4 页 512×512 |
+| 运行时接入 | `ArtLibrary.cs` / `ArtDraw.cs` / `ParallaxCity.cs` / `LevelBuild.cs` / `LevelOne.cs` / `PropView.cs` / `PlayerView.cs` / `GameRoot.cs` / `ArtImportRules.cs` | 9 个脚本 |
+| 生成器（背景 + 掩体 + 预览） | `Tools/gen_env_cover_art.py` | — |
+| 规格校验器（扩到背景 / 掩体 / 图集） | `Tools/verify_art_spec.py` | — |
+| 瞄准挂点校验器 + 8 方向预览 | `Tools/verify_aim_grip.py` / `Docs/ArtPreview/aim8_grip.png` | — |
+| 分区合成 / 掩体状态预览 | `Docs/ArtPreview/env_zones.png`、`cover_states.png` | 2 张 |
+| 完整工程包 | `M8RunAndGun.zip` | — |
+
+### 0.2 五层视差与分区切换
+
+命名：`env_{zone}_{layer}_a.png`，`layer ∈ {sky, far, mid, play, fore, fx}`，`zone ∈ {alley, street, bar, plaza, docks, warehouse, loading, paramount, backstage, hqtop}`。
+
+| 层 | 因子 | M8 内容 | 运行时位置 |
+| --- | --- | --- | --- |
+| L0 sky | 0 | 三色带夜空 + 墨边月亮 + 平涂云 | `ParallaxCity` 平铺，屏幕固定 |
+| L1 far | 0.18 | 城市剪影 / 码头吊机 / 钟楼，亮窗 `#F6C877` | `ParallaxCity` |
+| L2 mid | 0.42 | 店铺立面、酒吧窗景、石拱廊、集装箱、仓库钢墙、百乐门夜景、后台砖廊、顶层天际线 | `ParallaxCity` |
+| L3 play | 1.0 | 分区后墙 / 矮墙 / 闸门 / 门洞，室内挖窗洞透 L2 | `LevelBuild.Backdrop` 按 640 平铺 |
+| L4 fore | 1.25 | 灯柱、线缆、幕布、吊链、栏杆，纯墨 60–85 % | `ParallaxCity`，排在角色前 |
+| FX | 0.5 | 雨丝 + 溅点、灯光锥、蒸汽、灰尘 | 有 PNG 时替换程序化雨/雾 |
+
+- `ArtLibrary.Env(zone, layer)` 用 **PPU 1、pivot (0,0)** 建 Sprite，画布 1 px = 1 u；`play` 层放在 `y = -42`，让设计地面线 318 正好落在世界 y=0。
+- `ParallaxCity.SetZone("ALLEY" | "STREET" | …)` 由 `GameRoot` 在开局与每次 `world.ZoneName` 变化时调用，只换 Sprite 与平铺位置，不重建层级。
+- **程序化回退保留**：`ArtDraw.ZoneBack`、`Sky/City/Facade/Foreground/Rain` 一行未删；`ArtQuality.Procedural` 或 PNG 缺失时走旧画法。背景/掩体没有 PH 版本，所以 `Placeholder` 档也读取正式图（`Procedural` 档才是纯代码）。
+- L3 的每段墙按 `ZoneOrder` 递增排序（巷口最低、顶层最高），后一段自然盖住前一段 640 平铺多出的尾巴，不会出现半张墙压住下一区。
+
+### 0.3 四档掩体三态 + 碎片
+
+| 档 | 文件前缀 | 画布（PPU 4） | 完好 | 受损 | 破碎 | 碎片 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 木箱 | `cover_wood_*` | 240×160（60×40 u） | 木板 + 黄铜角 | 裂纹、缺角 | 塌落木板堆 | 散落木条 |
+| 金属柜 | `cover_metal_*` | 216×184（54×46 u） | 铆钉铁柜 + 警示条 | 凹陷、弹孔、裂口 | 压扁柜体 | 铁皮 + 铆钉 |
+| 砖石墩 | `cover_masonry_*` | 256×224（64×56 u） | 砖缝 + 石膏压顶 | 贯穿裂缝、掉角 | 砖砾堆 | 碎砖块 |
+| 油桶 | `cover_explosive_*` | 104×144（26×36 u） | 铁桶 + 双黄铜箍 + 警示带 | 弹孔、鼓包 | 压瘪桶 | 桶皮 + 箍 |
+
+- 状态由 `PropView` 按 `Hp / MaxHp` 选：`> 66%` intact、`0–66%` broken、`SimProp.Broken` 后 ruined；`debris` 在破碎时作为背景层叠在废墟下。
+- **碰撞尺寸零改动**：`AddProp(...)` 传入的 `w/h` 与 `SimProp` 一字未改，视觉只按 `Model.Size / canonical` 做非等比缩放，最大偏差 8 %（60×52 的砖墩）。
+- 油桶保持原逻辑：引信点亮时只闪红，爆炸后整件隐藏（`Exploded`），不显示废墟。
+- 图集页：512×512，四个 256 单元（intact/broken/ruined/debris），JSON 给出每个单元的 rect / pivot / PPU；运行时仍读单张 PNG，图集供手绘替换与引擎侧打包用。
+
+### 0.4 上/下瞄准枪管穿头修复
+
+M7 的挂点固定 `hand_r = (±4, 34)`，武器 22–26 u 长、约 9.5 u 厚，90° 上瞄时枪身横跨 x≈-7…2、y≈29…59，正好穿过帽檐与脸。
+
+M8 的规则（`PlayerView.AimGun` / `GunFlip`）：
+
+```csharp
+float rise = Mathf.Abs(aim.y);          // 0 水平，1 垂直
+float lift = Mathf.Max(0f, aim.y);      // 只在上瞄时抬高
+gunPivot.localPosition = new Vector3(side * (4f + 10f * rise), 34f + 6f * lift, 0f);
+
+// 上瞄时把武器排到躯干后面一档：残余重叠被身体挡住，不再"刺穿"脸
+steepUp = aim.y > 0.35f;
+gunSprite.sortingOrder = steepUp ? order - 1 : order + 2;
+```
+
+- 垂直瞄准时 `flipY` 改由 `Facing` 决定（`GunFlip`），让枪身落在头部外侧，而不是压回脸中间。
+- 水平瞄准仍是原来的 `(±4, 34)`、`order + 2`，左右跑射手感不变。
+- 8 方向像素级校验（`Tools/verify_aim_grip.py`）：修复前上瞄有 **1809** 个枪像素落在头部剪影内；修复后 **0 个可见穿插**（90° 仅 6 px 被头部遮挡，45° 为 0–2 px）。预览见 `Docs/ArtPreview/aim8_grip.png`。
+
+### 0.5 校验结果
+
+```
+python3 Tools/verify_art_spec.py
+→ 318 files checked, 0 problem(s)
+
+python3 Tools/verify_aim_grip.py
+→ before fix: 1809 head pixels covered by the barrel
+→ after fix : 0 visible head pixels across 10 sector/facing cases
+→ PASS
+```
+
+- 背景：60 张全部 640×360；RGB 只用规范色板；`play` 层在 y=318 以下完全透明（不盖地面）；非 sky 层保留透明视差区；室内区（仓库/装卸/后台）有顶棚，不会透出月亮。
+- 掩体：16 张画布尺寸与上表一致、硬边 alpha、全色板、闭合墨边（含内部破洞与贴地边缘）；4 页图集 512×512 与 JSON 单元数对齐。
+- C# 侧（沙箱无 Unity 编辑器）：**43 个 `.cs` 花括号/圆括号/方括号配对 0 问题**，M8 新增符号（`Env` / `Cover` / `CoverSize` / `CoverKind` / `EnvKey` / `SetZone` / `AimGun` / `GunFlip`）与调用点交叉引用全部命中。**这不是完整语义编译**，仍需在 Unity 里做一次真编译（见 §0.6 第 1 条）。
+- 未改动：`SimPlayer` / `SimEnemy` / `SimWorld` / `SimProp` / `Models` 的数值、碰撞盒、角色 64 u / Boss 96 u 比例。
+
+### 0.6 需要在 Unity 编辑器里目视确认
+
+1. **真编译与导入**：打开工程先看 Console 是否 0 error；`Assets/Resources/Art/Env/` 第一次导入应把 `env_*` 设为 PPU 1、pivot (0,0)，`cover_*` 设为 PPU 4、pivot (0,0)（`ArtImportRules`）。
+2. **分区切换**：第一关从巷口跑到街道/酒吧/广场，第二关码头/仓库/装卸，第三关百乐门/后台/顶层；每次过区时 L0–L2、L4、FX 应整体换图，不能出现两层叠影或 1 px 地平线漂移。
+3. **接缝**：每层都是 640 平铺，重点看 640 的整数倍处（建筑/集装箱边界）是否出现明显重复或接缝；如有，记录具体区与 x。
+4. **室内不穿帮**：酒吧、仓库、装卸、后台、百乐门抬头看天花板，不应看到月亮/雨；酒吧与百乐门的窗洞应透出缓慢移动的 L2 夜景。
+5. **掩体状态**：打木箱/金属柜/砖墩，观察 66 % 血线切图是否干净；打碎后废墟不挡路（碰撞已关），碎片层不遮住角色脚部。
+6. **油桶**：引信闪烁期间仍是"受损"桶，爆炸后整件消失，不残留废墟。
+7. **上/下瞄准**：鼠标缓慢绕一圈，重点看 45°/90°/270°；枪应在头侧或头后，枪口不被脸截断，水平方向仍握在手上。再切 `Procedural` 档确认程序化枪条也不穿头。
+8. **F3 三档**：`Final` / `Placeholder` 都应是新背景 + 新掩体；`Procedural` 回到 M2 的程序化墙面与方块掩体，且不报错。
+9. **像素密度**：背景是 1 px = 1 u、角色是 PPU 4，两者在 1080p 下都应清晰；若背景被 Bilinear 拉糊，确认 `env_*` 的导入 PPU 没有被改成 4。
+
+### 0.7 未完成 / 已知限制
+
+- **画风**：背景与掩体仍是程序化矢量平涂（3 阶色 + 墨边），不是手绘线稿；建筑细节、雨丝方向、砖块磨损达不到手绘上限，属于"可上线的正式占位"。
+- **L4 前景与 FX 是静态 PNG**：雨丝、灯光锥 baked 在图里，没有程序化雨的滚动；`Procedural` 档才保留 M7 的动态雨。若需要动态雨，下一批把 FX 拆成两张滚动 tile。
+- **接缝**：10 套背景按 640 无缝平铺设计，但随机窗格/广告牌在个别 x 会有重复感，需目视确认（§0.6 第 3 条）。
+- **掩体只有 4 档**：规范 P1-6 的 21 种 × 3 状态尚未补齐；本批是四档基础形，其它家具/车辆仍是 `ArtDraw` 程序化（`Crate` / `Container` / `Stone`）。
+- **P2 其余项未做**：狙击手 / 掷弹兵（P2-2）、标题 Logo（P2-3）、过场插画（P2-4）、奖励卡（P2-5）、雨雾预设（P2-6）、UI 皮肤（P1-8）。
+- **巷口是新增第 10 个分区**：`BackdropZone.Alley = 9`，如果后续要保持"9 套"口径，可把巷口并回街道（删 `LevelOne` 的 `AlleyBack` 一行即可）。
+
+---
+
+## 0A. M7 美术 P2（上一批，已完成）
+
 
 三件事：**特效接运行时**、**武器挂件 + 8 方向躯干**、**剩余两种敌人换正式帧**。仍然是"文件驱动"：`ArtLibrary` 按规范路径加载，丢 PNG 进去即生效，代码只负责换算尺寸与选择帧。
 
@@ -123,7 +235,7 @@ C# 侧（沙箱无 Unity 编辑器，只能做有限编译校验）：
 1. **F3 → Final**，Console 的 `Art quality -> Final loaded: N missing: M` 中 `missing` 应为 0；进关卡后 `loaded` 随枪口/血/爆炸出现继续增长（VFX 是按需加载的）。切到 `Placeholder` 档时 `missing` 会显示 8，因为 8 个 `fire_d*` 方向帧没有对应 PH（预期行为，会自动回退旧 `fire`）。
 2. **特效尺寸**：血贴花、血泊、火花、爆炸换成 PNG 后与 M6 程序化版本对比，不应出现明显变大 / 变小；贴花上限仍是 24 个 FIFO。
 3. **血贴花颜色**：正式贴花用 `#8E1117`（比旧程序的 `#B01B1B` 暗），确认地面上不抢角色。
-4. **上 / 下瞄准**：枪挂在 `(4, 34)`、枪长 22 u，向上瞄准时枪管会穿过帽檐/脸部，向下会穿过大腿——这是固定挂点 + 长枪的几何结果（M6 的 PH 枪同样存在），确认观感可接受，或下一批把挂点改成"肩部 + 沿瞄准方向偏移"。
+4. **上 / 下瞄准**：枪挂在 `(4, 34)`、枪长 22 u，向上瞄准时枪管会穿过帽檐/脸部，向下会穿过大腿——这是固定挂点 + 长枪的几何结果（M6 的 PH 枪同样存在）。**→ M8 §0.4 已改为随仰角外移 + 上瞄排到躯干后，1809 px 穿插降到 0。**
 5. **向左射击**：`fire_d4..d7` 是整体镜像帧，确认围巾、帽檐、大衣都在正确一侧，没有出现左右双层剪影。
 6. **武器对位**：三把枪的握把是否正好落在双手之间（pivot 是 5.0 / 4.6 u）；霰弹枪最长 26 u，确认不挡住脸；燃烧瓶投掷物的大小。
 7. **派系辨识**：`spy` vs `puppet`、`ijaspy` vs `ija` 在 25% 缩放下能否一眼区分（金领章是 ijaspy 唯一暖色点）；在 `#14100E` 与 `#256A67` 背景各截一张。
@@ -132,15 +244,15 @@ C# 侧（沙箱无 Unity 编辑器，只能做有限编译校验）：
 ### 0.8 未达正式质量 / 仍保留占位
 
 - **画风**：生成器是程序化矢量风（胶囊拼装 + 3 阶平涂 + 墨边），不是手绘线稿；轮廓、比例、动作节奏符合规范，但衣褶、表情、布料抖动达不到手绘 C 档上限。仍属"可上线的正式占位"。
-- **上/下瞄准的枪管穿插**：见 §0.7 第 4 条，本轮不调挂点（会牵动全部帧的手部对位）。
+- **上/下瞄准的枪管穿插**：见 §0.7 第 4 条，本轮不调挂点（会牵动全部帧的手部对位）。**→ M8 §0.4 已修。**
 - **燃烧瓶没有手持状态**：`SimPlayer` 只有 `MolotovCd`，没有投掷前摇，所以 `weapon_molotov` 只用于**投掷中的瓶体**（`FxView`）与拾取物，不挂在手上。要手持得先给 sim 加 windup 状态（交互改动，未做）。
 - **8 方向只有射击躯干**：idle / walk / run 仍是单一朝向 + `flipX`，没有拆 8 套移动帧。
-- **P2 其余项未做**：9 套房间背景（P2-1）、狙击手 / 掷弹兵（P2-2）、标题 Logo（P2-3）、过场插画（P2-4）、奖励卡（P2-5）、雨雾预设（P2-6）；P1 的掩体图集（P1-6）与 UI 皮肤（P1-8）也仍未做。
+- **P2 其余项未做**：9 套房间背景（P2-1）**→ M8 §0.2 已出 10 套**、掩体图集（P1-6）**→ M8 §0.3 已出四档四态**；狙击手 / 掷弹兵（P2-2）、标题 Logo（P2-3）、过场插画（P2-4）、奖励卡（P2-5）、雨雾预设（P2-6）、UI 皮肤（P1-8）仍未做。
 - **Boss 倒地帧仍占左右留白**：96 u 平躺接近内容区宽度，只保证不越出画布、不穿地。
 
 ---
 
-## 0A. M6 正式美术 P1（上一批，已完成）
+## 0B. M6 正式美术 P1（上上批，已完成）
 
 把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
 
@@ -253,7 +365,7 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.1 打开工程
 
-1. 解压 `M7RunAndGun.zip`。
+1. 解压 `M8RunAndGun.zip`。
 2. Unity Hub → Add → 选择解压后的 `M5RunAndGun` 文件夹，用 6000.0.58f1 打开。
 3. 等首次导入结束。若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；若没有自动生成，点菜单：
    - `M5 > Setup Project (scene + build settings)`
@@ -543,7 +655,7 @@ Tools/
 - 分支：`feature/m7-art-p2`
 - 基线：`origin/feature/m6-art-p1` @ `46aff9e`（M7 分支由该提交新建）
 - 交付物：
-  - `M7RunAndGun.zip`（完整工程，含 M6 + M7 美术；不含 `Library/`、`Temp/`、`obj/`）
+  - `M8RunAndGun.zip`（完整工程，含 M6 + M7 + M8 美术；不含 `Library/`、`Temp/`、`obj/`）
   - 本 README
   - `Assets/Resources/Art/Char/` **213 张角色帧**（M6 145 + M7 68）、`Assets/Resources/Art/VFX/` 15 帧与图集页、`Assets/Resources/Art/Weapon/` 4 张
   - `Tools/gen_final_art.py` / `Tools/verify_art_spec.py`（可复现、可复验）

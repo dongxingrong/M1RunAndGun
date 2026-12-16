@@ -1,0 +1,67 @@
+{
+  "page": "cover_atlas_metal.png",
+  "size": [
+    512,
+    512
+  ],
+  "cell": [
+    256,
+    256
+  ],
+  "cell_origin": "top-left, row-major",
+  "pixels_per_unit": 4,
+  "collision_size_u": [
+    54,
+    46
+  ],
+  "cells": [
+    {
+      "name": "cover_metal_intact",
+      "x": 20,
+      "y": 264,
+      "w": 216,
+      "h": 184,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_metal_broken",
+      "x": 276,
+      "y": 264,
+      "w": 216,
+      "h": 184,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_metal_ruined",
+      "x": 20,
+      "y": 8,
+      "w": 216,
+      "h": 184,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_metal_debris",
+      "x": 276,
+      "y": 8,
+      "w": 216,
+      "h": 184,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    }
+  ]
+}

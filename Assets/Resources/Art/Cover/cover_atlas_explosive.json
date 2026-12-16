@@ -1,0 +1,67 @@
+{
+  "page": "cover_atlas_explosive.png",
+  "size": [
+    512,
+    512
+  ],
+  "cell": [
+    256,
+    256
+  ],
+  "cell_origin": "top-left, row-major",
+  "pixels_per_unit": 4,
+  "collision_size_u": [
+    26,
+    36
+  ],
+  "cells": [
+    {
+      "name": "cover_explosive_intact",
+      "x": 76,
+      "y": 264,
+      "w": 104,
+      "h": 144,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_explosive_broken",
+      "x": 332,
+      "y": 264,
+      "w": 104,
+      "h": 144,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_explosive_ruined",
+      "x": 76,
+      "y": 8,
+      "w": 104,
+      "h": 144,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_explosive_debris",
+      "x": 332,
+      "y": 8,
+      "w": 104,
+      "h": 144,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    }
+  ]
+}

@@ -30,9 +30,11 @@ namespace M0.EditorTools
                 return;
             }
 
+            string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
-            importer.spritePixelsPerUnit = 4f;
+            // Background layers are authored at 1 px = 1 u; characters / cover at PPU 4.
+            importer.spritePixelsPerUnit = file.StartsWith("env_", System.StringComparison.Ordinal) ? 1f : 4f;
             importer.mipmapEnabled = false;
             importer.filterMode = FilterMode.Bilinear;
             importer.wrapMode = TextureWrapMode.Clamp;
@@ -51,6 +53,13 @@ namespace M0.EditorTools
         static Vector2 PivotFor(string path)
         {
             string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if (file.StartsWith("env_", System.StringComparison.Ordinal)
+                || file.StartsWith("cover_", System.StringComparison.Ordinal))
+            {
+                // layers and cover silhouettes grow up/right from the ground contact point
+                return Vector2.zero;
+            }
+
             if (file.StartsWith("vfx_", System.StringComparison.Ordinal))
             {
                 // effect cells are centred and positioned by the views, never by their feet

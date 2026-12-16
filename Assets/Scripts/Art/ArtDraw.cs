@@ -638,6 +638,7 @@ namespace M0.Art
 
         public enum BackdropZone
         {
+            Alley = 9,
             Street = 0,
             Bar = 1,
             Plaza = 2,
@@ -647,6 +648,47 @@ namespace M0.Art
             Paramount = 6,
             Backstage = 7,
             HqTop = 8
+        }
+
+        /// <summary>File key used by Assets/Resources/Art/Env/env_{key}_{layer}_a.png.</summary>
+        public static string EnvKey(BackdropZone zone)
+        {
+            switch (zone)
+            {
+                case BackdropZone.Alley:
+                    return "alley";
+                case BackdropZone.Bar:
+                    return "bar";
+                case BackdropZone.Plaza:
+                    return "plaza";
+                case BackdropZone.Docks:
+                    return "docks";
+                case BackdropZone.Warehouse:
+                    return "warehouse";
+                case BackdropZone.Loading:
+                    return "loading";
+                case BackdropZone.Paramount:
+                    return "paramount";
+                case BackdropZone.Backstage:
+                    return "backstage";
+                case BackdropZone.HqTop:
+                    return "hqtop";
+                default:
+                    return "street";
+            }
+        }
+
+        /// <summary>Lower case zone key from Level*.ZoneAt, used by ParallaxCity.SetZone.</summary>
+        public static string EnvKeyOfName(string zoneName)
+        {
+            if (string.IsNullOrEmpty(zoneName))
+            {
+                return "alley";
+            }
+
+            string key = zoneName.ToLowerInvariant();
+            // HUD/ZoneAt calls the last stage "HQ"; the art set is filed as hqtop.
+            return key == "hq" ? "hqtop" : key;
         }
 
         /// <summary>
@@ -661,6 +703,9 @@ namespace M0.Art
 
             switch (zone)
             {
+                case BackdropZone.Alley:
+                    PaintStreetBack(p, w);
+                    break;
                 case BackdropZone.Street:
                     PaintStreetBack(p, w);
                     break;

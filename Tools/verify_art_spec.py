@@ -17,6 +17,7 @@ Usage: python3 Tools/verify_art_spec.py [--strict]
 Exit code 0 = all checks pass.
 """
 
+import json
 import math
 import os
 import struct
@@ -56,6 +57,16 @@ CHAR_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Char")
 VFX_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "VFX")
 WEAPON_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Weapon")
 PH_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "PH")
+ENV_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Env")
+COVER_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Cover")
+
+# M8: mirrors Tools/gen_env_cover_art.py and ArtDraw.BackdropZone
+ENV_ZONES = ["alley", "street", "bar", "plaza", "docks", "warehouse", "loading",
+             "paramount", "backstage", "hqtop"]
+ENV_LAYERS = ["sky", "far", "mid", "play", "fore", "fx"]
+COVER_CANVAS = {"wood": (240, 160), "metal": (216, 184),
+                "masonry": (256, 224), "explosive": (104, 144)}
+COVER_STATES = ["intact", "broken", "ruined", "debris"]
 
 # mirrors Assets/Scripts/Art/ArtLibrary.cs
 CLIPS = {
@@ -334,6 +345,85 @@ def check_weapon(path):
     return problems, (x0, y0, x1, y1)
 
 
+def check_env(path, layer):
+    """640 x 360 background layer: palette only, transparent sky area, ground-aligned."""
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (640, 360):
+        problems.append("canvas %dx%d != 640x360" % (w, h))
+        return problems
+    bad = set()
+    opaque = 0
+    transparent = 0
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                transparent += 1
+                continue
+            opaque += 1
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    if opaque < 100 and layer != "far":
+        problems.append("almost empty layer (%d opaque px)" % opaque)
+    if layer == "sky":
+        if transparent:
+            problems.append("sky layer has %d transparent pixels" % transparent)
+    elif layer == "play":
+        for y in range(318, 360):
+            for x in range(w):
+                if px[(y * w + x) * 4 + 3]:
+                    problems.append("play layer paints below the ground line (y %d)" % y)
+                    return problems
+    elif transparent == 0:
+        problems.append("%s layer is fully opaque (no parallax gap)" % layer)
+    return problems
+
+
+def check_cover(path, w_exp, h_exp):
+    """PPU 4 cover silhouette: palette only, hard alpha, closed contour above the ground row."""
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems
+    bad = set()
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            a = px[i + 3]
+            if a == 0:
+                continue
+            if a != 255:
+                problems.append("semi transparent pixel at %d,%d" % (x, y))
+                return problems
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    open_edges = 0
+    for y in range(h - 1):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                inside = 0 <= nx < w and 0 <= ny < h
+                if inside and px[(ny * w + nx) * 4 + 3]:
+                    continue
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    open_edges += 1
+                break
+    if open_edges:
+        problems.append("%d silhouette boundary pixels are not ink" % open_edges)
+    return problems
+
+
 def main(argv):
     strict = "--strict" in argv
     failures = 0
@@ -474,6 +564,78 @@ def main(argv):
             print("%-26s size mismatch PH %dx%d vs final %dx%d" % (name, pw, phh, fw, fh))
         pairs += 1
     print("%d name/size pairs identical to PH" % pairs)
+
+    print("")
+    print("== environment layers (M8) ==")
+    env_count = 0
+    for zone in ENV_ZONES:
+        for layer in ENV_LAYERS:
+            name = "env_%s_%s_a" % (zone, layer)
+            path = os.path.join(ENV_DIR, name + ".png")
+            if not os.path.exists(path):
+                print("%-24s MISSING" % name)
+                failures += 1
+                continue
+            checked += 1
+            env_count += 1
+            problems = check_env(path, layer)
+            if problems:
+                failures += 1
+                print("%-24s FAIL %s" % (name, "; ".join(problems)))
+    print("%d env layers ok (expected %d)" % (env_count, len(ENV_ZONES) * len(ENV_LAYERS)))
+
+    print("")
+    print("== cover set (M8) ==")
+    cover_count = 0
+    for kind, (cw, ch) in COVER_CANVAS.items():
+        for state in COVER_STATES:
+            name = "cover_%s_%s" % (kind, state)
+            path = os.path.join(COVER_DIR, name + ".png")
+            if not os.path.exists(path):
+                print("%-24s MISSING" % name)
+                failures += 1
+                continue
+            checked += 1
+            cover_count += 1
+            problems = check_cover(path, cw, ch)
+            if problems:
+                failures += 1
+                print("%-24s FAIL %s" % (name, "; ".join(problems)))
+    print("%d cover sprites ok (expected 16)" % cover_count)
+
+    print("")
+    print("== cover atlas (M8) ==")
+    for kind in COVER_CANVAS:
+        page = os.path.join(COVER_DIR, "cover_atlas_%s.png" % kind)
+        manifest = os.path.join(COVER_DIR, "cover_atlas_%s.json" % kind)
+        if not os.path.exists(page) or not os.path.exists(manifest):
+            failures += 1
+            print("%-24s MISSING page or manifest" % kind)
+            continue
+        checked += 2
+        w, h, px = read_png(page)
+        ok = (w, h) == (512, 512)
+        bad = 0
+        for y in range(h):
+            for x in range(w):
+                i = (y * w + x) * 4
+                if not px[i + 3]:
+                    continue
+                if px[i + 3] != 255 or (px[i], px[i + 1], px[i + 2]) not in PALETTE_NAMES:
+                    bad += 1
+        data = json.load(open(manifest))
+        cells = data.get("cells", [])
+        if not ok:
+            failures += 1
+            print("%-24s FAIL page %dx%d" % (kind, w, h))
+        elif bad:
+            failures += 1
+            print("%-24s FAIL %d atlas pixels off palette / semi alpha" % (kind, bad))
+        elif len(cells) != 4:
+            failures += 1
+            print("%-24s FAIL manifest has %d cells" % (kind, len(cells)))
+        else:
+            print("%-24s ok 512x512, 4 cells" % kind)
 
     print("")
     print("%d files checked, %d problem(s)" % (checked, failures))

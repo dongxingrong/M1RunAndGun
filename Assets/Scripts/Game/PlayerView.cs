@@ -171,21 +171,50 @@ namespace M0.Game
             gunSprite.gameObject.SetActive(hasWeapon);
             gunQuad.gameObject.SetActive(!hasWeapon);
 
-            float angle = Mathf.Atan2(model.Aim.y, model.Aim.x) * Mathf.Rad2Deg;
-            gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
-            gunPivot.localPosition = new Vector3(model.Facing * 4f, 34f, 0f);
+            bool steepUp;
+            AimGun(out steepUp);
 
             if (hasWeapon)
             {
                 gunSprite.sprite = weapon;
-                gunSprite.sortingOrder = order + 2;
-                gunSprite.flipY = model.Aim.x < 0f;
+                // Up aiming puts the barrel behind the head instead of through the face: the pivot
+                // slides outward and the attachment drops one sorting step behind the torso.
+                gunSprite.sortingOrder = steepUp ? order - 1 : order + 2;
+                gunSprite.flipY = GunFlip();
             }
             else
             {
                 gunQuad.color = def.Id == WeaponId.Shotgun ? ArtSpec.WoodLt : ArtSpec.Iron;
                 gunQuad.transform.localScale = new Vector3(def.Id == WeaponId.Shotgun ? 30f : 24f, 5f, 1f);
+                gunQuad.sortingOrder = steepUp ? order - 1 : order + 6;
             }
+        }
+
+        /// <summary>
+        /// Shared hand_r placement. Horizontal aim keeps the M6 hip/shoulder grip at (4, 34);
+        /// steeper aim lifts the pivot out to 14 u so the barrel clears the 64 u silhouette, and
+        /// the caller puts the sprite behind the torso for the remaining overlap.
+        /// </summary>
+        void AimGun(out bool steepUp)
+        {
+            float rise = Mathf.Abs(model.Aim.y);
+            float lift = Mathf.Max(0f, model.Aim.y);
+            float side = model.Facing < 0 ? -1f : 1f;
+            float angle = Mathf.Atan2(model.Aim.y, model.Aim.x) * Mathf.Rad2Deg;
+            gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
+            gunPivot.localPosition = new Vector3(side * (4f + 10f * rise), 34f + 6f * lift, 0f);
+            steepUp = model.Aim.y > 0.35f;
+        }
+
+        bool GunFlip()
+        {
+            if (Mathf.Abs(model.Aim.x) > 0.01f)
+            {
+                return model.Aim.x < 0f;
+            }
+
+            // straight up / down: mirror so the gun body sits on the outside of the facing side
+            return model.Aim.y > 0f ? model.Facing > 0 : model.Facing < 0;
         }
 
         Sprite PickFrame(float dt)
@@ -300,9 +329,9 @@ namespace M0.Game
             legL.localPosition = new Vector3(-7f + stride, 9f, 0f);
             legR.localPosition = new Vector3(7f - stride, 9f, 0f);
 
-            float angle = Mathf.Atan2(model.Aim.y, model.Aim.x) * Mathf.Rad2Deg;
-            gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
-            gunPivot.localPosition = new Vector3(facing * 4f, 34f, 0f);
+            bool steepUp;
+            AimGun(out steepUp);
+            gunQuad.sortingOrder = steepUp ? order - 1 : order + 6;
             gunQuad.gameObject.SetActive(true);
             gunSprite.gameObject.SetActive(false);
 

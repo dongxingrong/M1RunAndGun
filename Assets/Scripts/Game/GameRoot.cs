@@ -213,6 +213,11 @@ namespace M0.Game
             world.StageToast = label + "   " + zone;
             world.StageToastT = 3.2f;
 
+            if (parallax != null)
+            {
+                parallax.SetZone(zone);
+            }
+
             levelRoot = new GameObject("Level").transform;
             levelRoot.SetParent(transform, false);
             ArenaGateView gate;
@@ -478,6 +483,11 @@ namespace M0.Game
             world.ZoneName = levelIndex == 3
                 ? LevelThree.ZoneAt(maxX)
                 : (levelIndex == 2 ? LevelTwo.ZoneAt(maxX) : LevelOne.ZoneAt(maxX));
+
+            if (parallax != null)
+            {
+                parallax.SetZone(world.ZoneName);
+            }
 
             RenderWorld(paused);
 

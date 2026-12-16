@@ -1,0 +1,67 @@
+{
+  "page": "cover_atlas_wood.png",
+  "size": [
+    512,
+    512
+  ],
+  "cell": [
+    256,
+    256
+  ],
+  "cell_origin": "top-left, row-major",
+  "pixels_per_unit": 4,
+  "collision_size_u": [
+    60,
+    40
+  ],
+  "cells": [
+    {
+      "name": "cover_wood_intact",
+      "x": 8,
+      "y": 264,
+      "w": 240,
+      "h": 160,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_wood_broken",
+      "x": 264,
+      "y": 264,
+      "w": 240,
+      "h": 160,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_wood_ruined",
+      "x": 8,
+      "y": 8,
+      "w": 240,
+      "h": 160,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_wood_debris",
+      "x": 264,
+      "y": 8,
+      "w": 240,
+      "h": 160,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    }
+  ]
+}
