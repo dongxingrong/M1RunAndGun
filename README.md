@@ -1,27 +1,165 @@
-# M9 Run And Gun
+# M10 Run And Gun
 
-M9 在 M8 之上做 **UI 与品牌视觉**：HUD 正式皮肤、SHANGHAI NOIR 标题 Logo 与主菜单、关卡选择、暂停、关卡结算 / MISSION COMPLETE / 滚动字幕，全部统一到 **纸片 + 月份牌日场** 的 1930 年代上海视觉。UI 第一次有了自己的 PNG 资产目录 `Assets/Resources/Art/UI/`（28 张，PPU 4，9-slice），由 `UiSkin` 在 IMGUI 里按 9-slice 绘制；`ArtQuality.Procedural` 或整目录缺失时逐元素回退到 M5 的代码画法。角色、碰撞盒、玩法数值、波次与 Boss 逻辑一律未改。详见 §0。
+M10 在 M9 之上做 **音频、设置与打包**：菜单和三关各一段 1937 夜上海风格的程序化循环 BGM，与既有 19 个音效统一到 Master × Music / Master × SFX 两条总线；新增主菜单与暂停菜单都能进入的设置页（主音量 / 音乐 / 音效、全屏 / 分辨率、键位重绑，全部 PlayerPrefs 持久化）；补一个首次打开工程时自动创建并切换 URP 2D Asset + Renderer 的编辑器脚本；补 Windows 构建脚本与构建前校验菜单。玩法数值、波次、Boss 与碰撞一律未改。详见 §0。
 
-M1 的单场景斜坡原型，经过 M2 连续关卡、M3 可破坏物 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效、M4 第二关、M5 三关战役、M6-M8 角色 / 特效 / 背景 / 掩体之后，M9 收束了界面层：
+M1 的单场景斜坡原型，经过 M2 连续关卡、M3 可破坏物 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效、M4 第二关、M5 三关战役、M6-M8 角色 / 特效 / 背景 / 掩体、M9 UI 之后，M10 收束了声音与设置层：
 
 - 第三关：**百乐门入口与舞厅 → 后台走廊与化妆间 → No.76 总部顶层**，三段式推进。
 - 敌人组合：伪军、间谍、日军、日军间谍、重装枪手、尸化犬，第三关 20 波按区域递进。
 - 关底最终 Boss **THE OVERSEER**：三阶段，滑步保距 + 点射 / 扇形弹幕 + 核心弱点 + 两次召唤。
 - Boss 死亡 → **结算报告** → **MISSION COMPLETE** → **滚动字幕** → 回主菜单；三关各自保存最快时间。
 
-音频仍然全部运行时合成；世界层角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**；UI 层走 `UiSkin`，`Procedural` 档回到 M5 的纯代码面板。
+音频仍然全部运行时合成：M3 的 19 个音效之外，M10 增加四段循环 BGM（菜单 + 三关），共用一条可实时调节的混音总线。世界层角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**；UI 层走 `UiSkin`，`Procedural` 档回到 M5 的纯代码面板。
 
-- 引擎：Unity **6000.0.58f1**
-- 包：只依赖 **Cinemachine 2.9.7** 与 **Input System 1.7.0**（Universal RP 不启用）
+- 引擎：Unity **2022.3.23f1**（以 `ProjectSettings/ProjectVersion.txt` 为准；URP 14.0.11 对应的就是 2022.3 LTS。历史 README 写的 6000.0.58f1 与工程文件不一致，本批按工程文件记录）
+- 包：Cinemachine 2.9.7、Input System 1.7.0、Universal RP 14.0.11（M10 起由编辑器脚本尝试启用 2D 管线）
 - 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
 - 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m9-ui`
-- 基线：`origin/feature/m8-scenes` @ `501b258`（`main` @ `24f7cc5` 不含 M8，按规则从 M8 分支新建）
-- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库落实 P1-8 UI 皮肤、P2-3 标题 Logo、P2-4 月份牌日场视觉
+- 分支：`feature/m10-audio-settings`
+- 基线：`origin/feature/m9-ui` @ `6cd9d99`（`main` @ `24f7cc5` 不含 M9，按规则从 M9 分支新建）
+- 美术规范：GGC-Art v1.0（`art-spec.md`），M10 未新增美术资源
 
 ---
 
-## 0. M9 UI 与品牌视觉（本次交付）
+## 0. M10 音频、设置与打包（本次交付）
+
+一句话：**四段程序化循环 BGM + 统一混音 + 可持久化的设置页 + URP 2D 初始化脚本 + Windows 构建脚本**，玩法层零改动。
+
+### 0.1 交付物
+
+| 内容 | 位置 | 说明 |
+| --- | --- | --- |
+| 四段循环 BGM 合成与淡入淡出 | `Assets/Scripts/Game/MusicPlayer.cs` | 新文件，菜单 + 三关各一段 |
+| 混音总线 / 暂停与结算淡出 | `Assets/Scripts/Game/AudioDirector.cs` | 新文件，Master × Music / Master × SFX |
+| 设置持久化 | `Assets/Scripts/Game/GameSettings.cs` | 新文件，PlayerPrefs 读写与显示应用 |
+| 设置页 IMGUI | `Assets/Scripts/Game/SettingsPanel.cs` | 新文件，AUDIO / DISPLAY / KEYS 三页签 |
+| 19 个音效接入总线 | `Assets/Scripts/Game/SfxPlayer.cs` | 增量：`SetBusVolume` / `StopAll` |
+| 暂停菜单改为设置入口 | `Assets/Scripts/Game/PauseMenu.cs` | 重绑列表移入设置页 |
+| 菜单流程 / BGM 切换 / 设置页入口 | `Assets/Scripts/Game/GameRoot.cs` | 增量：SETTINGS 菜单项、音乐状态、暂停联动 |
+| 主菜单 SETTINGS 项与信息卡 | `Assets/Scripts/Game/Hud.cs` | 增量 |
+| 设置页左右调整键 | `Assets/Scripts/Game/InputRouter.cs` | 增量：`ValueAxisPressed`（键鼠 / 手柄） |
+| URP 2D 初始化 | `Assets/Editor/M10UrpSetup.cs` | 新文件，自动尝试 + 菜单 + 回退 |
+| Windows 构建与校验 | `Assets/Editor/M10BuildWindows.cs` | 新文件，`M10 > Build Windows x64` |
+| 构建入口复用 | `Assets/Editor/M5ProjectSetup.cs` | 增量：`EnsureBootScene()` |
+| URP 下的射线 shader 兼容 | `Assets/Scripts/Game/HurtRaysView.cs` | 增量：SRP 激活时用 URP Sprite-Unlit |
+| 完整工程包 | `M10RunAndGun.zip` | 不含 `Library/`、`Temp/`、`obj/`、`Builds/` |
+
+### 0.2 音频架构
+
+**四段循环（全部运行时合成，无音频文件）**
+
+| 段落 | BPM | 和声 | 配器 | 长度 |
+| --- | --- | --- | --- | --- |
+| 主菜单 | 76 | i - iv - V7 - i（Am Dm E7 Am） | 弱音主旋律 + 拨弦贝斯 + 7 和弦短切 + 刷鼓 | 8 小节 ≈ 25.3 s |
+| 第一关 | 96 | i - VI - V - i（Am F E7 Am） | 同上，节奏更密 | 8 小节 ≈ 20.0 s |
+| 第二关 | 104 | i - III - V - i（Am C E7 Am） | 加 ride 叮点，码头感更快 | 8 小节 ≈ 18.5 s |
+| 第三关 | 84 | i - bII - V - i（Am Bb E7 Am） | 更低、更空，降二度制造黑色感 | 8 小节 ≈ 22.9 s |
+
+- A 和声小调（A B C D E F G#），swing 八分音符；主旋律是 4 小节乐句 + 第二遍上行变奏 + 终止式，不是随机音符。
+- 合成：22.05 kHz 单声道；主旋律 = 正弦 + 2/3 次泛音 + 5.1 Hz 颤音；贝斯 = 基频 + 2/3 次泛音的拨弦衰减；和弦 = 三音短切；刷鼓与 thump 用确定性噪声（固定 seed）。
+- **无缝循环**：渲染长度 + 1.6 s 尾巴，再把尾巴折回开头；整段归一化到峰值 0.55（克制，不抢枪声）。
+- 首次进入菜单 / 关卡时生成对应段落，耗时落在菜单首帧或任务卡 2.4 s 冻结期间。
+
+**混音**
+
+- 两条总线：`Master × Music` 与 `Master × SFX`；19 个音效共用 12 个 AudioSource 声部，`AudioSource.volume` 就是 SFX 总线，正在播放的 one-shot 也会跟随。
+- `AudioDirector.Update` 每帧读 `GameSettings`，所以设置页拖动音量**当帧生效**，无需确认。
+- 默认值 80 / 70 / 90（主 / 音乐 / 音效）；BGM 源再乘 0.70，整体比音效低一档。
+- 音效事件音量（`SfxEvent.Volume`，0.12-0.8）保持不变，只在总线上缩放，19 个音色的相对关系不变。
+
+**淡入淡出**
+
+| 场景 | 行为 |
+| --- | --- |
+| 菜单 → 关卡 | 新段落从 0 淡入 0.8 s（菜单 1.0 s） |
+| 关卡 → 关卡 | 切段 + 0.8 s 淡入 |
+| 暂停 | 0.30 s 压到 0（循环仍在跑），恢复 0.30 s 回升，不重启 |
+| 结算报告 | 0.6 s 淡出，报告期间静音 |
+| 回标题 / 字幕 | 回菜单段落并淡入 |
+| 清台/回标题时的残留枪声 | `StopAll()`，避免菜单里还在响爆炸 |
+
+> 不再使用 `AudioListener.pause`：它会把 AudioSource 直接冻住，淡出与尾音都会被切断。
+
+### 0.3 设置页
+
+- **入口**：主菜单第 4 项 `SETTINGS`（START / CONTINUE / STAGE SELECT / **SETTINGS** / QUIT），暂停菜单的 `SETTINGS` 按钮；两处打开的是同一个面板。
+- **操作**：鼠标点击；`↑/↓` 或 `W/S` 选行；`←/→` 或 `A/D` 调整；`Enter` 激活；`Esc` / 手柄 B 返回（暂停中只在设置页内关闭，不会误恢复游戏）。
+- **AUDIO**：主音量 / 音乐 / 音效三行，`-` / `+` 5% 步进，血条 / 玉绿 / 黄铜三色条 + 百分比，实时可听。
+- **DISPLAY**：全屏开关（WINDOWED / FULLSCREEN）；5 档分辨率 `1280×720 / 1366×768 / 1600×900 / 1920×1080 / 2560×1440`；`RESET DISPLAY` 回 1280×720 窗口；底部显示当前窗口尺寸。
+- **KEYS**：KEYBOARD + MOUSE / GAMEPAD 两个页签，2 列 × 7 行，点值或 Enter 进入重绑，`RESET BINDS` 清空覆盖；沿用 M3/M5 的 `InputBindings`（`M5.binds.keyboard` / `M5.binds.gamepad` JSON）。
+- **持久化键**：`M10.audio.master` / `music` / `sfx`，`M10.display.fullscreen` / `width` / `height`。启动时只有这些键存在才 `Screen.SetResolution`，全新解包仍按工程默认 1280×720 窗口启动。
+- 全屏 / 分辨率通过 `Screen.SetResolution(w, h, FullScreenWindow | Windowed)` 立即应用；键位重绑与音量一样，退出重进保留。
+
+### 0.4 URP 2D 初始化
+
+- `Assets/Editor/M10UrpSetup.cs`，`[InitializeOnLoad]` + `delayCall`：首次打开工程时（且当前未指定任何 SRP）自动尝试：
+  1. 创建 `Assets/Settings/URP2D/URP_2D_Renderer.asset`（`Renderer2DData`）与 `URP_2D_Asset.asset`（`UniversalRenderPipelineAsset`）；
+  2. 用 `SerializedObject` 写入 `m_RendererDataList[0]`、`m_DefaultRendererIndex = 0`，并尽量补上 `UniversalRenderPipelineEditorResources`；
+  3. 赋值 `GraphicsSettings.defaultRenderPipeline`，并给**所有 Quality 等级**赋同一个资产；
+  4. `AssetDatabase.SaveAssets()` 落盘。
+- 已指定 SRP 时只记一条日志并跳过；`SessionState` 保证一个编辑器会话只尝试一次。
+- **URP 包缺失 / 离线 / 类型被包版本改名**时只 `LogWarning`，把包名、菜单路径和手动步骤写清楚，工程继续用内置管线，不会因此打不开。
+- 菜单：`M10 > Rendering > Setup URP 2D Pipeline`（手动重跑，带对话框）、`Report Rendering Pipeline`（打印当前 Graphics / Quality 指向）、`Revert To Built-in Pipeline`（一键退回，资产保留）。
+- 运行时 shader 兼容：`HurtRaysView` 的动态 Mesh 在 SRP 激活时优先 `Universal Render Pipeline/2D/Sprite-Unlit-Default`，找不到才回退 `Sprites/Default`；其余 `SpriteRenderer` 继续用内置 `Sprites/Default`（URP 2D 的 SRPDefaultUnlit 通道会绘制，只是不吃 2D 灯光）。
+- **不能保证的部分**：URP 资产必须由 Unity 生成 GUID，沙箱内无法预生成，也没有 Unity 可以验证 2D Renderer 的序列化字段。若自动创建失败或画面异常，按 §0.7 第 6 条手动处理。
+
+### 0.5 打包
+
+- 菜单 `M10 > Build Windows x64`：
+  1. `M5ProjectSetup.EnsureBootScene()`：缺 `Assets/Scenes/M5_Boot.unity` 时先保存当前场景再生成，并保证它在 Build Settings 里；
+  2. 写 Player Settings：`cj` / `M10 Run And Gun` / `1.0.0`、默认 1280×720、`Windowed`、可缩放、后台运行、Linear；
+  3. `BuildPipeline.BuildPlayer` → `Builds/Windows/M10RunAndGun.exe`（StandaloneWindows64），日志打印结果、体积与耗时。
+- 菜单 `M10 > Validate Build Settings`（只写 Console，适合批处理）：检查启动场景存在、场景列表第一位是 `M5_Boot`、窗口 / 色彩空间、Active Input Handling、当前渲染管线；有问题的项标 `PROBLEM` 并 `LogWarning`。
+- 需要安装 **Windows Build Support (Mono)** 模块；`Builds/` 已在 `.gitignore`。
+- 命令行等价步骤写在 §1.1。
+
+### 0.6 校验结果
+
+```
+python3 Tools/verify_cs.py
+→ 50 .cs files, 91 types declared
+→ UI literals referenced: 19, PNGs on disk: 28
+→ 0 problem(s)
+
+tree-sitter C# 语法树解析（/tmp 脚本，未入仓库）
+→ 50 files parsed, 0 syntax error
+
+python3 Tools/verify_ui_layout.py
+→ layout ok: safe border, no unintended overlap, panic corner clear, 9 u floor
+
+python3 Tools/verify_art_spec.py
+→ 346 files checked, 0 problem(s)
+```
+
+- 沙箱内**没有 Unity、没有 dotnet / mono / Roslyn**，apt 镜像也不可达，因此无法做真正的语义编译，也无法试听 BGM。以上是括号 / `#if` / `Type.Member` / `ui_*` 字面量检查 + 语法树解析，属于"能离线抓到的那部分"。
+- 已知未验证项全部列在 §0.7；真编译、试听、URP 画面、Windows 出包必须在 Unity 编辑器里完成。
+- **玩法零改动**：`Assets/Scripts/Core/` 与 `LevelOne/Two/Three.cs`、`LevelBuild.cs` 未改一行；碰撞体、数值、波次、Boss 阈值保持 M9 状态。
+
+### 0.7 需要在 Unity 编辑器里确认
+
+1. **真编译**：打开工程看 Console 是否 0 error（新增 4 个运行时脚本 + 2 个编辑器脚本）。
+2. **BGM 听感**：四段循环是否顺、接缝是否可闻、菜单 / 三关切换是否自然；与枪声 / 爆炸的比例是否合适；把音乐调到 0 再回 100 是否立即生效。
+3. **淡入淡出**：暂停 0.3 s 压下、恢复 0.3 s 回来；Boss 死亡进入结算时 0.6 s 淡出；下一关淡入；回标题不残留枪声。
+4. **设置页版式**：1080p（3×）与 720p（2×）下三个页签、音量行、分辨率行、键位 2 列 7 行是否溢出 / 重叠；鼠标 + 键盘 + 手柄各走一遍。
+5. **显示设置**：全屏 ↔ 窗口切换、五档分辨率、`RESET DISPLAY`；退出重进后是否保持；多显示器下是否落在预期屏幕。
+6. **URP**：看 Console 是否有 `[M10] URP 2D pipeline ready`；`M10 > Rendering > Report Rendering Pipeline` 确认 Graphics 与所有 Quality 指向 `URP_2D_Asset`；进关卡确认精灵颜色、血贴花、受击射线、视差层、IMGUI 皮肤都正常（尤其 `HurtRaysView` 的 Mesh 不应是洋红）。异常时用 `Revert To Built-in Pipeline` 退回，并把 `Assets/Settings/URP2D` 下的资产重建。
+7. **Windows 构建**：`M10 > Validate Build Settings` 应打印 `result: OK`；`M10 > Build Windows x64` 出 `Builds/Windows/M10RunAndGun.exe`，运行后主菜单 / 三关 / 设置 / 退出都正常。
+8. **暂停菜单**：原来的重绑列表已移到设置页，确认 RESUME / RESTART STAGE / QUIT TO TITLE / SETTINGS 四个按钮与 448×216 面板不空、不挤。
+9. **键位重绑**：改一个键后进关卡确认生效，退出重进仍生效；`RESET BINDS` 恢复默认；重绑中 `Esc` 取消。
+
+### 0.8 未完成 / 已知限制
+
+- **BGM 是程序化占位**，不是 1937 原声采样；风格靠和声小调、swing、7 和弦与刷鼓逼近，不能替代真实录音。要换正式音乐时，把 `MusicPlayer.Build` 换成 `Resources.Load<AudioClip>` 即可，混音与淡入淡出不用改。
+- **没有独立 AudioMixer 资产**：总线由两条 AudioSource 音量实现，因此没有 Mixer 的快照 / 可视化曲线；如果后续要加低通"暂停闷音"，需要引入 `.mixer` 资产。
+- **分辨率表固定 5 档**，没有读取 `Screen.resolutions`，超宽屏 / 非 16:9 只能选这五档（窗口模式可手动拉伸）。
+- **设置页仍是英文**，沿用 Unity 内置字体（内置字体缺中文字形）。
+- **URP 自动创建依赖包内类型名**（`Renderer2DData` / `UniversalRenderPipelineAsset`），URP 大版本升级后若改名会退回内置管线；脚本已把手动步骤写进 Warning。
+- **首次生成 BGM 有约 100-200 ms 的卡顿**，位置在菜单首帧或任务卡冻结期；若以后接真实音频文件，这一段会消失。
+- **没有做音量滑条的拖动**：设置页用 `-` / `+` 5% 步进 + `←/→`，没有连续拖拽控件。
+
+---
+
+## 0A. M9 UI 与品牌视觉（上一批）
 
 一句话：**把 M5 的代码面板换成一套可替换的纸片皮肤，并补上标题 Logo、主菜单、关卡选择、任务卡、结算与字幕。**
 
@@ -114,7 +252,7 @@ M1 的单场景斜坡原型，经过 M2 连续关卡、M3 可破坏物 / Boss �
 
 - 每次 `StartLevel` 冻结固定步长 **2.4 s** 并叠一张 360×196 纸卡：`STAGE n`、分区、MISSION 一行目标、分区列表、`ENTER / SPACE TO SKIP`。
 - 任意确认 / 返回键立即跳过；冻结期间不推进模拟，敌人不会偷跑。
-- 这是"过场卡"的版式实现，**P2-4 的三张手绘过场插画未出图**（见 §0.9）。
+- 这是"过场卡"的版式实现，**P2-4 的三张手绘过场插画未出图**（见 §0A.9）。
 
 ### 0.7 程序化回退与 F3
 
@@ -139,7 +277,7 @@ python3 Tools/verify_cs.py
 ```
 
 - UI 资产：28 张全部尺寸命中、纯调色板、0/255 alpha；面板/按钮外圈闭合墨边；印章中间镂空；图标有墨线且不触边。
-- C#：花括号 / 圆括号 / 方括号配对、`#if/#endif` 配对、`Type.Member` 交叉引用（`Root.*` / `UiSkin.*` / `ArtSpec.*`）、`ui_*` 字面量对应的 PNG 存在，44 个文件 0 问题。**不是 Roslyn 编译**，仍需 Unity 里真编译（§0.9 第 1 条）。
+- C#：花括号 / 圆括号 / 方括号配对、`#if/#endif` 配对、`Type.Member` 交叉引用（`Root.*` / `UiSkin.*` / `ArtSpec.*`）、`ui_*` 字面量对应的 PNG 存在，44 个文件 0 问题。**不是 Roslyn 编译**，仍需 Unity 里真编译（§0A.9 第 1 条）。
 - 未改动：`SimPlayer` / `SimEnemy` / `SimWorld` / `SimProp` / `Models` 的数值、碰撞盒、64 u / 96 u 比例、波次与 Boss 逻辑。
 
 ### 0.9 需要在 Unity 编辑器里目视确认
@@ -160,12 +298,12 @@ python3 Tools/verify_cs.py
 - **P2-4 的三张手绘过场插画未出图**：任务卡只做了版式与文字，没有人物 / 场景插画层。
 - **没有引入自定义字体**：正文仍用 Unity 内置字体，9 u 在低分辨率下不如专用像素字锐利；`Assets/Resources/Fonts` 仍是空的。
 - **界面文案只有英文**：内置字体缺中文字形，本批没有做中文 UI；`SHANGHAI NOIR` 品牌名与关卡名保持英文。
-- **菜单没有音量 / 显示设置页**，暂停页仍只做重绑；手柄导航没有焦点音效。
+- **菜单没有音量 / 显示设置页**，暂停页仍只做重绑；手柄导航没有焦点音效。**→ M10 §0.3 已实现设置页（主菜单 + 暂停双入口）。**
 - 字幕时间轴与滚动速度写死在 `Hud.DrawCredits`（16 u/s），没有编辑期配置。
 
 ---
 
-## 0A. M8 场景与掩体（上一批）
+## 0B. M8 场景与掩体（上上批）
 
 三件事：**十套分区背景（9 个既有 BackdropZone + 新增巷口）**、**四档掩体三态加碎片**、**上/下瞄准枪管穿头修复**。
 
@@ -277,7 +415,7 @@ python3 Tools/verify_aim_grip.py
 
 ---
 
-## 0B. M7 美术 P2（上上批，已完成）
+## 0C. M7 美术 P2（上上批，已完成）
 
 
 三件事：**特效接运行时**、**武器挂件 + 8 方向躯干**、**剩余两种敌人换正式帧**。仍然是"文件驱动"：`ArtLibrary` 按规范路径加载，丢 PNG 进去即生效，代码只负责换算尺寸与选择帧。
@@ -396,7 +534,7 @@ C# 侧（沙箱无 Unity 编辑器，只能做有限编译校验）：
 
 ---
 
-## 0C. M6 正式美术 P1（上上上批，已完成）
+## 0D. M6 正式美术 P1（上上上批，已完成）
 
 把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
 
@@ -509,35 +647,38 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.1 打开工程
 
-1. 解压 `M9RunAndGun.zip`。
-2. Unity Hub → Add → 选择解压后的 `M9RunAndGun` 文件夹，用 6000.0.58f1 打开。
-3. 等首次导入结束。若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；若没有自动生成，点菜单：
-   - `M5 > Setup Project (scene + build settings)`
-   - 或 `M5 > Open Boot Scene`
-4. 打开 `M5_Boot`，按 Play，出现 `SHANGHAI NOIR` 主菜单后：`↑/↓` 选择 + `Enter` 确认，或直接按 `1` / `2` / `3`，也可用鼠标点按钮。
+1. 解压 `M10RunAndGun.zip`。
+2. Unity Hub → Add → 选择解压后的 `M10RunAndGun` 文件夹，用 **2022.3.23f1** 打开（`ProjectSettings/ProjectVersion.txt`）。
+3. 等首次导入结束：
+   - M10 会自动尝试创建并启用 URP 2D 管线（`Assets/Settings/URP2D/URP_2D_Asset.asset` + `URP_2D_Renderer.asset`），Console 出现 `[M10] URP 2D pipeline ready`。失败只 `LogWarning`，工程仍可用内置管线，手动步骤见 §0.4。
+   - 若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；没有自动生成就点 `M5 > Setup Project (scene + build settings)` 或 `M5 > Open Boot Scene`。
+4. 打开 `M5_Boot`，按 Play，出现 `SHANGHAI NOIR` 主菜单后：`↑/↓` 选择 + `Enter` 确认，或直接按 `1` / `2` / `3`，也可用鼠标点按钮。第 4 项 `SETTINGS` 打开音量 / 显示 / 键位页（暂停菜单里也有同一入口）。
+5. 出包：先 `M10 > Validate Build Settings`，Console 应为 `result: OK`；再 `M10 > Build Windows x64`，产物在 `Builds/Windows/M10RunAndGun.exe`（需要 Windows Build Support 模块）。
 
 `M5Bootstrap` 提供兜底：任意场景按 Play 时，如果场景里没有 `GameRoot`，会自动创建一个再运行。
 
-> 如果本地还留着 M4 时期的 `M4_Boot` 场景，可以直接删除，Build Settings 里也无需保留；M5 只使用 `M5_Boot`。
+> 如果本地还留着 M4 时期的 `M4_Boot` 场景，可以直接删除，Build Settings 里也无需保留；M10 只使用 `M5_Boot`。
 
 ### 1.2 一键验证（不打开 Unity）
 
-M9 的交付校验全部是仓库内的 Python 脚本，不依赖 Unity，也不改工程：
+M10 的交付校验全部是仓库内的 Python 脚本，不依赖 Unity，也不改工程：
 
 ```bash
 python3 Tools/verify_art_spec.py    # 角色 / 特效 / 武器 / 背景 / 掩体 / UI：346 个文件
 python3 Tools/verify_ui_layout.py   # HUD 安全区、重叠、闷键区、9 u 字号下限
-python3 Tools/verify_cs.py          # C# 括号、#if、Type.Member 引用、UI 字面量
-python3 Tools/gen_ui_art.py         # 重出 28 张 UI PNG 与预览（可选）
+python3 Tools/verify_cs.py          # C# 括号、#if、Type.Member 引用、UI 字面量（50 文件）
 ```
 
-历史说明：M1-M5 曾用 .NET 8 + Unity API 桩做无头断言（125 条）与三关波次探针，桩和测试工程不在交付包内；本批没有改动玩法代码，因此沿用其结果，新增的是 UI 侧的三套检查。
+- 沙箱里没有 Unity / dotnet / mono，**`verify_cs.py` 不是 Roslyn 编译**；本批另外用 tree-sitter C# 语法树把 50 个文件解析了一遍（0 error），仍然只是语法级。
+- URP 管线创建、BGM 试听、Windows 构建只能在 Unity 编辑器里确认，清单见 §0.7。
+
+历史说明：M1-M5 曾用 .NET 8 + Unity API 桩做无头断言（125 条）与三关波次探针，桩和测试工程不在交付包内；M10 没有改动玩法代码，因此沿用其结果。
 
 ---
 
 ## 2. 操作
 
-暂停菜单里的绑定列表就是当前生效的键位；下表是**默认值**。M5 的绑定存档键为 `M5.binds.keyboard` / `M5.binds.gamepad`。
+暂停菜单 / 设置页里的绑定列表就是当前生效的键位；下表是**默认值**。绑定存档键为 `M5.binds.keyboard` / `M5.binds.gamepad`，音量与显示存档键为 `M10.audio.*` / `M10.display.*`。
 
 ### P1：键鼠
 
@@ -553,8 +694,11 @@ python3 Tools/gen_ui_art.py         # 重出 28 张 UI PNG 与预览（可选）
 | 上一把 / 下一把 | `Q` / `E` |
 | 装填 | `R` |
 | 燃烧瓶 | `G` |
-| 暂停 / 键位重绑 | `Esc` |
-| 菜单 / 结算 / 字幕确认 | `Enter` / `Space` |
+| 暂停 | `Esc` |
+| 菜单上 / 下 | `↑` / `↓` 或 `W` / `S` |
+| 菜单确认 / 打开设置 | `Enter` / `Space` / 手柄 A |
+| 菜单返回 / 关闭设置 | `Esc` / 手柄 B |
+| 设置页选行 / 调整 | `↑/↓` 选行，`←/→` 或 `A/D` 调整（音量 5% / 次） |
 
 ### P2：手柄 / 键盘方向键
 
@@ -693,7 +837,7 @@ python3 Tools/gen_ui_art.py         # 重出 28 张 UI PNG 与预览（可选）
 - [x] 重装枪手：HP 300、五连发、正面 55 % / 侧后 100 % 伤害
 - [x] 第三关爆炸物连锁：4970 / 5002 相邻油桶连锁爆炸
 - [x] 第三关掉落拾取、双人倒下/救援、检查点推进
-- [x] 暂停：`SetPaused` 冻结并恢复音频
+- [x] 暂停：`SetPaused` 冻结模拟；M10 起 BGM 用 0.30 s duck，不再停 `AudioListener`
 - [x] 战役流转：菜单 → 第一关 → 第二关 → 第三关 → 结算 → 字幕 → 菜单；三关解锁与最快时间逐段校验
 - [x] 第一/二关回归：19 / 35 个可破坏物、19 / 18 波、2000 / 2400 HP Boss、4320 / 4410 闸门
 
@@ -722,18 +866,28 @@ python3 Tools/gen_ui_art.py         # 重出 28 张 UI PNG 与预览（可选）
 - [ ] **镜头**：Boss 战拉远 1.1×，拉远时左右不露出关卡外
 - [ ] **性能**：第三关 33 个可破坏物 + 二十波混编 + 三阶段召唤 + 双人时 1080p 帧率稳定
 
+### 5.3 M10 自动校验（离线，已完成）
+
+- [x] `python3 Tools/verify_cs.py` → 50 个 `.cs`、91 个类型、0 problem（括号 / `#if` / `Type.Member` / `ui_*` 字面量）
+- [x] tree-sitter C# 语法树解析 50 个文件 → 0 syntax error（沙箱无 Roslyn / Unity）
+- [x] `python3 Tools/verify_ui_layout.py` → 安全边、重叠、闷键区、9 u 下限通过
+- [x] `python3 Tools/verify_art_spec.py` → 346 个文件 0 problem（M10 未新增美术）
+- [x] `git diff` 确认 `Assets/Scripts/Core/`、`LevelOne/Two/Three.cs`、`LevelBuild.cs` 未改，玩法与碰撞零改动
+- [x] 新增代码的 `Type.Member` 交叉引用全部命中（`GameSettings.*` / `MusicTrack.*` / `M10BuildWindows` 调 `M5ProjectSetup.EnsureBootScene`）
+- [ ] BGM 试听、设置页版式、URP 画面、Windows 出包 → 必须在 Unity 编辑器里做，见 §0.7
+
 ---
 
 ## 6. 已知限制
 
-1. **重绑菜单是鼠标驱动的**：手柄可以暂停/继续，但页签和绑定行需要用鼠标点；没有做手柄焦点导航。
+1. **重绑菜单是鼠标驱动的**：手柄可以暂停/继续，但页签和绑定行需要用鼠标点；没有做手柄焦点导航。**→ M10 设置页支持 ↑/↓ 选行 + Enter 选中，但页签切换与阀门仍以鼠标为主。**
 2. **P2 方向键兜底不可重绑**：P2 键盘方案固定为方向键；可重绑的是 P1 键鼠和手柄。
 3. **多手柄共用一套绑定**：`GamepadMap` 不按设备隔离，两个手柄都会驱动 P2。
 4. **暂停只冻结模拟**：闸门升降、掉落物浮动、火焰闪烁仍使用渲染时间；敌人/子弹/伤害/计时完全冻结。
 5. **结算与字幕同样只冻结模拟**：背景粒子、闸门等表现仍可能继续动。
 6. **存档只保存进度**：解锁、三关最快时间与结局标记；不保存关内检查点、玩家血量或武器状态，退出 Play 后重来。
 7. **没有从 M4 存档键迁移**：M4 的 `M4.progress.*` / `M4.binds.*` 不会自动带到 `M5.*`，需要重新通关解锁或重新绑定。
-8. **音效是单声道 2D 占位**：没有 3D 衰减、混音总线；同时爆炸很多时只做 12 路复用。
+8. **音效是单声道 2D 占位**：没有 3D 衰减；M10 增加了 Master × SFX 总线，同时爆炸很多时仍只做 12 路复用。
 9. **粒子上限 240、音效事件上限 64/帧**：极端连锁会丢弃多余粒子/音效，这是有意的性能保护。
 10. **可破坏物上的贴花会悬空**：箱子被打碎后，原本落在箱顶的血迹不会跟随消失。
 11. **Boss 拉远破坏严格像素对齐**：198/180 不是整数倍，Boss 战期间像素会有轻微缩放。
@@ -745,13 +899,15 @@ python3 Tools/gen_ui_art.py         # 重出 28 张 UI PNG 与预览（可选）
 
 ---
 
-## 7. 工程结构（M5 变更）
+## 7. 工程结构（M10 变更）
 
 ```text
 Assets/
   Editor/
-    ArtImportRules.cs           # 首次导入把 Resources/Art 设为 Sprite，Point 过滤
-    M5ProjectSetup.cs           # 生成 M5_Boot、加入 Build Settings、兜底检查输入后端
+    ArtImportRules.cs           # 首次导入把 Resources/Art 设为 Sprite、PPU 4、pivot
+    M5ProjectSetup.cs           # 生成 M5_Boot、加入 Build Settings；M10 增 EnsureBootScene()
+    M10UrpSetup.cs              # M10：首次打开创建 / 切换 URP 2D，含 Report 与回退菜单
+    M10BuildWindows.cs          # M10：Windows x64 构建 + Player Settings / 场景列表校验
   Scripts/
     Core/
       EncounterDirector.cs      # M5：三关独立波次表 + 各自 Boss 触发点；修正第二关 10 处生成点
@@ -765,22 +921,26 @@ Assets/
       BloodSim.cs               # M3：贴花/血泊/火区按平台高度落地
       CollisionWorld.cs         # M3：SurfaceTopBelow 向下查询
     Game/
+      MusicPlayer.cs            # M10：菜单 + 三关四段循环 BGM，程序化合成、无缝折叠、淡入淡出
+      AudioDirector.cs          # M10：Master × Music / Master × SFX 总线，暂停 duck
+      GameSettings.cs           # M10：音量 / 全屏 / 分辨率，PlayerPrefs 持久化
+      SettingsPanel.cs          # M10：AUDIO / DISPLAY / KEYS 三页签（主菜单与暂停共用）
       LevelOne.cs               # M4：第一关，19 个可破坏物、闸门 4320
       LevelTwo.cs               # M4：第二关 5000 u，35 个可破坏物、闸门 4410
       LevelThree.cs             # M5：第三关 5200 u，33 个可破坏物、闸门 4580
       LevelBuild.cs             # M5：三关共用的几何/道具/检查点/背景构建 + Stone 立柱
       ProgressStore.cs          # M5：三关解锁、三关最快时间、结局标记
-      GameRoot.cs               # M5：菜单 / 游戏 / 结算 / 字幕状态机，三关切换
-      Hud.cs                    # M5：三关菜单、结局结算、滚动字幕、核心状态提示
+      GameRoot.cs               # M5 状态机；M10 接 BGM 切换、设置页、暂停联动
+      Hud.cs                    # M9 皮肤；M10 加 SETTINGS 菜单项与设置页绘制
       M5Bootstrap.cs            # M5：任意场景兜底启动
       ArenaGateView.cs          # M3：铁栅落下/升起 + 关闭时碰撞
       PickupView.cs             # M3：弹药箱/燃烧瓶 + 呼吸灯
       ParticleFx.cs             # M3：池化占位粒子
-      SfxPlayer.cs              # M3：程序化合成 19 个音效
+      SfxPlayer.cs              # M3：程序化合成 19 个音效；M10 加 SetBusVolume / StopAll
       InputBindings.cs          # M5：M5.binds.* 绑定存档
-      PauseMenu.cs              # M3：暂停与重绑 IMGUI
-      InputRouter.cs            # M5：确认键 / 1-3 选关键
-      HurtRaysView.cs           # M3：锥形收细动态 Mesh
+      PauseMenu.cs              # M3 暂停；M10 改为 RESUME / RESTART / QUIT / SETTINGS
+      InputRouter.cs            # M5：确认键 / 1-3 选关键；M10 加 ValueAxisPressed
+      HurtRaysView.cs           # M3：锥形收细动态 Mesh；M10 加 URP shader 兜底
       CameraRig.cs              # M4：关卡切换后重新夹取相机范围
       EnemyView.cs              # M5：重装胸甲/弹链、监守者胸口核心
       ParallaxCity.cs           # M2：五层视差 + 雨
@@ -792,6 +952,8 @@ Tools/
   gen_placeholder_art.py        # 占位美术生成脚本（可选，工程本身不依赖）
   gen_final_art.py              # M7：正式美术生成器（角色 213 帧 + 武器 4 张 + 特效 15 帧 + 图集）
   verify_art_spec.py            # M6：资源规格校验（尺寸/pivot/色板/描边/帧序）
+  verify_ui_layout.py           # M9：HUD 安全区 / 重叠 / 闷键区 / 9 u 下限
+  verify_cs.py                  # M9：C# 括号 / #if / Type.Member / UI 字面量
   preview_layout.py             # 关卡布局预览脚本
 ```
 
@@ -799,12 +961,12 @@ Tools/
 
 ## 8. 交付与提交
 
-- 分支：`feature/m7-art-p2`
-- 基线：`origin/feature/m6-art-p1` @ `46aff9e`（M7 分支由该提交新建）
+- 分支：`feature/m10-audio-settings`
+- 基线：`origin/feature/m9-ui` @ `6cd9d99`（`main` @ `24f7cc5` 不含 M9，按规则从 M9 分支新建）
 - 交付物：
-  - `M8RunAndGun.zip`（完整工程，含 M6 + M7 + M8 美术；不含 `Library/`、`Temp/`、`obj/`）
+  - `M10RunAndGun.zip`（完整工程，含 M9 + M10；不含 `Library/`、`Temp/`、`obj/`、`Builds/`）
   - 本 README
-  - `Assets/Resources/Art/Char/` **213 张角色帧**（M6 145 + M7 68）、`Assets/Resources/Art/VFX/` 15 帧与图集页、`Assets/Resources/Art/Weapon/` 4 张
-  - `Tools/gen_final_art.py` / `Tools/verify_art_spec.py`（可复现、可复验）
-- 验收：`python3 Tools/verify_art_spec.py` → `234 files checked, 0 problem(s)`；C# Roslyn 语法解析 43 文件 0 error
-- 推送：见本次任务最终报告；若远端拒绝，会附上 `git push` 的原始错误，不反复重试。
+  - 新增运行时脚本 4 个（`MusicPlayer` / `AudioDirector` / `GameSettings` / `SettingsPanel`）+ 编辑器脚本 2 个（`M10UrpSetup` / `M10BuildWindows`），并改动 7 个既有文件
+  - 无新增音频 / 美术资产：BGM 与 19 个音效仍在运行时合成
+- 验收：`python3 Tools/verify_cs.py` → `50 files, 0 problem(s)`；tree-sitter C# 语法树 50 文件 0 error；`verify_ui_layout.py` / `verify_art_spec.py` 通过。**不是 Roslyn / Unity 编译**，真编译与试听见 §0.7。
+- 推送：结果见本次任务最终报告；若远端拒绝，会附上 `git push` 的原始错误，不反复重试。

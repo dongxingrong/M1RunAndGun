@@ -415,6 +415,45 @@ namespace M0.Game
             return 0;
         }
 
+        /// <summary>Settings rows: -1 left, +1 right, 0 nothing. Keys, d-pad and left stick.</summary>
+        public static int ValueAxisPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.leftArrowKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame)
+                {
+                    return -1;
+                }
+
+                if (kb.rightArrowKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame)
+                {
+                    return 1;
+                }
+            }
+
+            for (int i = 0; i < Gamepad.all.Count; i++)
+            {
+                Gamepad pad = Gamepad.all[i];
+                if (pad == null || !pad.added)
+                {
+                    continue;
+                }
+
+                if (pad.dpad.left.wasPressedThisFrame || pad.leftStick.left.wasPressedThisFrame)
+                {
+                    return -1;
+                }
+
+                if (pad.dpad.right.wasPressedThisFrame || pad.leftStick.right.wasPressedThisFrame)
+                {
+                    return 1;
+                }
+            }
+
+            return 0;
+        }
+
         /// <summary>Back one menu level / leave the clear report.</summary>
         public static bool BackKeyPressed()
         {
@@ -645,6 +684,21 @@ namespace M0.Game
             return 0;
         }
 
+        public static int ValueAxisPressed()
+        {
+            if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A))
+            {
+                return -1;
+            }
+
+            if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D))
+            {
+                return 1;
+            }
+
+            return 0;
+        }
+
         public static bool BackKeyPressed()
         {
             return Input.GetKeyDown(KeyCode.Escape)
@@ -698,6 +752,11 @@ namespace M0.Game
         }
 
         public static int MenuAxisPressed()
+        {
+            return 0;
+        }
+
+        public static int ValueAxisPressed()
         {
             return 0;
         }

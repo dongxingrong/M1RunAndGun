@@ -65,6 +65,26 @@ namespace M0.EditorTools
             EnsureScene(true);
         }
 
+        /// <summary>
+        /// Build entry point (M10): creates the boot scene when it is missing, saves whatever the
+        /// user had open first, then makes sure the scene is in the build list.
+        /// </summary>
+        public static bool EnsureBootScene()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                {
+                    return false;
+                }
+
+                EnsureScene(true);
+            }
+
+            EnsureBuildSettings();
+            return File.Exists(ScenePath);
+        }
+
         static void EnsureScene(bool openAfter)
         {
             if (!File.Exists(ScenePath))

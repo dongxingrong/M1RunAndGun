@@ -43,6 +43,8 @@ namespace M0.Game
         Hud hud;
         PauseMenu pauseMenu;
         SfxPlayer sfx;
+        AudioDirector audio;
+        SettingsPanel settings;
         ParticleFx particles;
         PickupView pickupView;
         ArenaGateView gateView;
@@ -71,6 +73,8 @@ namespace M0.Game
         public int MenuPage { get { return menuPage; } }
         public int MenuIndex { get { return menuIndex; } }
         public float StageIntroT { get { return introT; } }
+        public SettingsPanel Settings { get { return settings; } }
+        public bool SettingsOpen { get { return settings != null && settings.Open; } }
 
         /// <summary>Highest stage the player may resume from; the boot menu labels CONTINUE with it.</summary>
         public int ContinueLevel
@@ -90,6 +94,7 @@ namespace M0.Game
         {
             Instance = this;
             SetupServices();
+            GameSettings.ApplyOnBoot();
             EnterMenu();
         }
 
@@ -127,12 +132,17 @@ namespace M0.Game
             hurtRays = gameObject.AddComponent<HurtRaysView>();
             particles = gameObject.AddComponent<ParticleFx>();
             pickupView = gameObject.AddComponent<PickupView>();
-            sfx = gameObject.AddComponent<SfxPlayer>();
+
+            audio = gameObject.AddComponent<AudioDirector>();
+            sfx = audio.Sfx;
 
             hud = gameObject.AddComponent<Hud>();
             hud.Root = this;
+            settings = gameObject.AddComponent<SettingsPanel>();
+            settings.Root = this;
             pauseMenu = gameObject.AddComponent<PauseMenu>();
             pauseMenu.Root = this;
+            pauseMenu.Settings = settings;
 
             Debug.Log("[M5] Build ready. Art quality: " + ArtLibrary.Quality
                       + "  frames loaded: " + ArtLibrary.LoadedFrames
@@ -159,6 +169,13 @@ namespace M0.Game
             if (pauseMenu != null)
             {
                 pauseMenu.SetPaused(false);
+            }
+
+            if (audio != null)
+            {
+                audio.StopSfx();
+                audio.SetPaused(false);
+                audio.PlayMenu();
             }
         }
 
@@ -285,6 +302,13 @@ namespace M0.Game
             // Autosave: standing on a stage is the only unlock condition.
             ProgressStore.Unlock(levelIndex);
 
+            if (audio != null)
+            {
+                audio.StopSfx();
+                audio.SetPaused(false);
+                audio.PlayLevel(levelIndex);
+            }
+
             Debug.Log("[M5] " + label + " started (" + zone + ")  players: " + players.Count);
         }
 
@@ -313,6 +337,10 @@ namespace M0.Game
             {
                 state = GameState.Credits;
                 creditsT = 0f;
+                if (audio != null)
+                {
+                    audio.PlayMenu();
+                }
             }
         }
 
@@ -326,6 +354,11 @@ namespace M0.Game
             state = GameState.Results;
             resultsDelay = 1.4f;
             campaignClear = levelIndex == 3;
+            if (audio != null)
+            {
+                audio.FadeOutMusic(0.6f);
+            }
+
             ProgressStore.RecordClear(levelIndex, world.RunTime);
             if (campaignClear)
             {
@@ -461,6 +494,11 @@ namespace M0.Game
         {
             if (state == GameState.Menu)
             {
+                if (settings != null && settings.Open)
+                {
+                    return;
+                }
+
                 MenuInput();
                 return;
             }
@@ -511,12 +549,18 @@ namespace M0.Game
                 return;
             }
 
-            if (InputRouter.PauseKeyPressed() && pauseMenu != null)
+            if (InputRouter.PauseKeyPressed() && pauseMenu != null
+                && (settings == null || !settings.Open))
             {
                 pauseMenu.Toggle();
             }
 
             bool paused = pauseMenu != null && pauseMenu.Paused;
+            if (audio != null)
+            {
+                audio.SetPaused(paused);
+            }
+
             if (!paused)
             {
                 StepSimulation();
@@ -570,13 +614,13 @@ namespace M0.Game
 
         public void MenuMove(int delta)
         {
-            int count = menuPage == 0 ? 4 : 3;
+            int count = menuPage == 0 ? 5 : 3;
             menuIndex = (menuIndex + delta + count) % count;
         }
 
         public void MenuSelect(int index)
         {
-            menuIndex = Mathf.Clamp(index, 0, menuPage == 0 ? 3 : 2);
+            menuIndex = Mathf.Clamp(index, 0, menuPage == 0 ? 4 : 2);
             MenuConfirm();
         }
 
@@ -603,6 +647,13 @@ namespace M0.Game
                     menuIndex = Mathf.Clamp(ContinueLevel - 1, 0, 2);
                     break;
                 case 3:
+                    if (settings != null)
+                    {
+                        settings.OpenPanel();
+                    }
+
+                    break;
+                case 4:
                     MenuQuit();
                     break;
                 default:
@@ -623,6 +674,12 @@ namespace M0.Game
 
         public void MenuBack()
         {
+            if (settings != null && settings.Open)
+            {
+                settings.Close();
+                return;
+            }
+
             if (menuPage == 1)
             {
                 menuPage = 0;

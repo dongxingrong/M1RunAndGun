@@ -565,6 +565,13 @@ namespace M0.Game
 
             UiSkin.Veil(0.18f);
 
+            if (Root.SettingsOpen)
+            {
+                Root.Settings.Draw(s);
+                GUI.depth = 0;
+                return;
+            }
+
             Rect logo = U(120f, 8f, 400f, 125f, s);
             if (!UiSkin.Logo(logo))
             {
@@ -583,7 +590,7 @@ namespace M0.Game
 
             string hint = Root.MenuPage == 1
                 ? "UP / DOWN SELECT    ENTER START    ESC BACK"
-                : "UP / DOWN SELECT    ENTER CONFIRM";
+                : "UP / DOWN SELECT    ENTER CONFIRM    ESC BACK";
             LabelCenter(U(40f, 330f, 560f, 16f, s), hint, small);
             GUI.depth = 0;
         }
@@ -595,12 +602,13 @@ namespace M0.Game
                 "START   STAGE 1",
                 "CONTINUE   STAGE " + Root.ContinueLevel,
                 "STAGE SELECT",
+                "SETTINGS",
                 "QUIT"
             };
 
             for (int i = 0; i < labels.Length; i++)
             {
-                Rect rect = U(44f, 148f + i * 38f, 300f, 32f, s);
+                Rect rect = U(44f, 148f + i * 34f, 300f, 30f, s);
                 bool selected = i == Root.MenuIndex;
                 GUIStyle style = selected ? buttonPrimary : button;
                 if (UiSkin.Button(rect, labels[i], style, s,
@@ -613,7 +621,7 @@ namespace M0.Game
             Rect info = U(364f, 148f, 232f, 170f, s);
             Paper(info);
 
-            string[] titleText = { "START", "CONTINUE", "STAGE SELECT", "QUIT" };
+            string[] titleText = { "START", "CONTINUE", "STAGE SELECT", "SETTINGS", "QUIT" };
             string[] lines = new string[3];
             switch (Root.MenuIndex)
             {
@@ -628,6 +636,11 @@ namespace M0.Game
                     lines[2] = CampaignLine();
                     break;
                 case 3:
+                    lines[0] = "MASTER / MUSIC / SFX";
+                    lines[1] = "FULLSCREEN   RESOLUTION";
+                    lines[2] = "KEY REBINDING";
+                    break;
+                case 4:
                     lines[0] = "LEAVE THE NIGHT";
                     lines[1] = "PROGRESS IS ALREADY SAVED";
                     lines[2] = "";
@@ -806,7 +819,7 @@ namespace M0.Game
             LabelCenter(U(80f, 268f, 480f, 16f, s),
                 Root.ResultsDelay > 0f ? "..." : "ENTER / SPACE / PAD A      ESC TITLE", small);
             LabelCenter(U(80f, 304f, 480f, 14f, s),
-                "SHANGHAI NOIR   -   M9", small);
+                "SHANGHAI NOIR   -   M10", small);
 
             GUI.depth = 0;
         }
@@ -853,8 +866,9 @@ namespace M0.Game
                 "",
                 "SOUND",
                 "RUNTIME SYNTHESIS   NO SAMPLES",
+                "FOUR LOOPS   M10",
                 "",
-                "M1 - M9   ONE BAD NIGHT IN SHANGHAI",
+                "M1 - M10   ONE BAD NIGHT IN SHANGHAI",
                 "ALL STAGES UNLOCKED",
                 "BEST TIMES SAVED"
             };
