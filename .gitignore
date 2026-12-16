@@ -35,3 +35,6 @@ Thumbs.db
 sysinfo.txt
 *.stackdump
 crashlytics-build.properties
+
+# Build / delivery archives
+*.zip
