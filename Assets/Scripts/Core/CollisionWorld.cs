@@ -1,0 +1,203 @@
+using UnityEngine;
+
+namespace M0.Sim
+{
+    /// <summary>
+    /// World collision queries for the kinematic controller. No Rigidbody2D is used anywhere:
+    /// actors are moved by hand and Physics2D is only queried for static level geometry.
+    /// </summary>
+    public sealed class CollisionWorld
+    {
+        const int HitBufferSize = 32;
+
+        readonly RaycastHit2D[] hits = new RaycastHit2D[HitBufferSize];
+
+        public static Vector2 ToCenter(Vector2 feet, Vector2 size)
+        {
+            return feet + new Vector2(0f, size.y * 0.5f);
+        }
+
+        static Vector2 Inset(Vector2 size)
+        {
+            return new Vector2(
+                Mathf.Max(0.02f, size.x - SimConst.Skin * 2f),
+                Mathf.Max(0.02f, size.y - SimConst.Skin * 2f));
+        }
+
+        static bool TrySurface(Collider2D col, out Surface surface)
+        {
+            surface = null;
+            if (col == null)
+            {
+                return false;
+            }
+
+            surface = col.GetComponent<Surface>();
+            return surface != null;
+        }
+
+        /// <summary>Moves the feet position horizontally, stopping at solid geometry.</summary>
+        public bool MoveX(ref Vector2 feet, Vector2 size, float dx)
+        {
+            if (Mathf.Abs(dx) <= 0f)
+            {
+                return false;
+            }
+
+            Vector2 dir = new Vector2(Mathf.Sign(dx), 0f);
+            Vector2 center = ToCenter(feet, size);
+            float castDistance = Mathf.Abs(dx) + SimConst.Skin;
+            int count = Physics2D.BoxCastNonAlloc(center, Inset(size), 0f, dir, hits, castDistance, Physics2D.AllLayers);
+
+            float blocked = castDistance;
+            bool hitSomething = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit2D hit = hits[i];
+                Surface surface;
+                if (!TrySurface(hit.collider, out surface))
+                {
+                    continue;
+                }
+
+                // One-way platforms never block horizontal movement.
+                if (surface.Kind == SurfaceKind.OneWay)
+                {
+                    continue;
+                }
+
+                if (hit.distance < blocked)
+                {
+                    blocked = hit.distance;
+                    hitSomething = true;
+                }
+            }
+
+            float move = hitSomething ? Mathf.Min(blocked, Mathf.Abs(dx)) : Mathf.Abs(dx);
+            feet.x += Mathf.Sign(dx) * Mathf.Max(0f, move);
+            return hitSomething;
+        }
+
+        /// <summary>
+        /// Moves the feet position vertically. Returns true when the move was blocked;
+        /// <paramref name="grounded"/> is true when the block came from below.
+        /// </summary>
+        public bool MoveY(ref Vector2 feet, Vector2 size, float dy, out bool grounded)
+        {
+            grounded = false;
+            if (Mathf.Abs(dy) <= 0f)
+            {
+                return false;
+            }
+
+            bool falling = dy < 0f;
+            Vector2 dir = falling ? Vector2.down : Vector2.up;
+            Vector2 center = ToCenter(feet, size);
+            float castDistance = Mathf.Abs(dy) + SimConst.Skin;
+            int count = Physics2D.BoxCastNonAlloc(center, Inset(size), 0f, dir, hits, castDistance, Physics2D.AllLayers);
+
+            float blocked = castDistance;
+            bool hitSomething = false;
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit2D hit = hits[i];
+                Surface surface;
+                if (!TrySurface(hit.collider, out surface))
+                {
+                    continue;
+                }
+
+                if (surface.Kind == SurfaceKind.OneWay)
+                {
+                    // Only land on a one-way platform when falling and already above its top edge.
+                    if (!falling)
+                    {
+                        continue;
+                    }
+
+                    float top = hit.collider.bounds.max.y;
+                    if (feet.y < top - 0.02f)
+                    {
+                        continue;
+                    }
+                }
+
+                if (hit.distance < blocked)
+                {
+                    blocked = hit.distance;
+                    hitSomething = true;
+                }
+            }
+
+            float move = hitSomething ? Mathf.Min(blocked, Mathf.Abs(dy)) : Mathf.Abs(dy);
+            if (falling)
+            {
+                feet.y -= move;
+                grounded = hitSomething;
+            }
+            else
+            {
+                feet.y += move;
+            }
+
+            return hitSomething;
+        }
+
+        /// <summary>Short downward probe used to keep the grounded flag stable while standing still.</summary>
+        public bool IsGrounded(Vector2 feet, Vector2 size)
+        {
+            const float probe = 0.06f;
+            Vector2 center = ToCenter(feet, size);
+            int count = Physics2D.BoxCastNonAlloc(center, Inset(size), 0f, Vector2.down, hits, probe, Physics2D.AllLayers);
+
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit2D hit = hits[i];
+                Surface surface;
+                if (!TrySurface(hit.collider, out surface))
+                {
+                    continue;
+                }
+
+                if (surface.Kind == SurfaceKind.OneWay)
+                {
+                    float top = hit.collider.bounds.max.y;
+                    if (feet.y < top - 0.02f)
+                    {
+                        continue;
+                    }
+                }
+
+                if (hit.distance <= probe)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Distance to the first solid surface along a ray, or maxDistance when clear.</summary>
+        public float RaycastSolid(Vector2 origin, Vector2 direction, float maxDistance)
+        {
+            float best = maxDistance;
+            int count = Physics2D.RaycastNonAlloc(origin, direction, hits, maxDistance, Physics2D.AllLayers);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit2D hit = hits[i];
+                Surface surface;
+                if (!TrySurface(hit.collider, out surface))
+                {
+                    continue;
+                }
+
+                if (hit.distance < best)
+                {
+                    best = hit.distance;
+                }
+            }
+
+            return best;
+        }
+    }
+}

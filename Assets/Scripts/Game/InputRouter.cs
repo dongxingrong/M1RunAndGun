@@ -1,0 +1,519 @@
+using UnityEngine;
+using M0.Sim;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
+
+namespace M0.Game
+{
+    public enum InputDeviceKind
+    {
+        KeyboardMouse,
+        KeyboardArrows,
+        Gamepad
+    }
+
+    /// <summary>
+    /// Samples one local player's devices. The project uses the new Input System, but the file also
+    /// compiles against the legacy input manager so the prototype can never end up unplayable.
+    /// </summary>
+    public sealed class InputRouter
+    {
+        public InputDeviceKind Kind;
+        public int GamepadIndex = -1;
+        public Camera Cam;
+
+        Vector2 lastAim = Vector2.right;
+        bool aimLocked;
+
+        public InputSnapshot Sample(Vector2 playerPos)
+        {
+#if ENABLE_INPUT_SYSTEM
+            switch (Kind)
+            {
+                case InputDeviceKind.Gamepad:
+                    return SampleGamepad();
+                case InputDeviceKind.KeyboardArrows:
+                    return SampleArrows();
+                default:
+                    return SampleKeyboardMouse(playerPos);
+            }
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            return SampleLegacy(playerPos);
+#else
+            return InputSnapshot.Neutral;
+#endif
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        static Gamepad ResolveGamepad(int index)
+        {
+            if (index < 0 || index >= Gamepad.all.Count)
+            {
+                return null;
+            }
+
+            Gamepad pad = Gamepad.all[index];
+            return pad != null && pad.added ? pad : null;
+        }
+
+        static float Deadzone(float value)
+        {
+            const float threshold = 0.22f;
+            float magnitude = Mathf.Abs(value);
+            if (magnitude < threshold)
+            {
+                return 0f;
+            }
+
+            return Mathf.Sign(value) * (magnitude - threshold) / (1f - threshold);
+        }
+
+        Vector2 MouseAim(Vector2 playerPos)
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse == null || Cam == null)
+            {
+                return Vector2.zero;
+            }
+
+            Vector2 screen = mouse.position.ReadValue();
+            Vector3 world = Cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, -Cam.transform.position.z));
+            Vector2 origin = playerPos + new Vector2(0f, SimConst.PlayerSize.y * 0.62f);
+            Vector2 dir = new Vector2(world.x, world.y) - origin;
+            if (dir.sqrMagnitude < 0.09f)
+            {
+                return Vector2.zero;
+            }
+
+            return dir;
+        }
+
+        InputSnapshot SampleKeyboardMouse(Vector2 playerPos)
+        {
+            InputSnapshot s = InputSnapshot.Neutral;
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                float x = 0f;
+                if (kb.aKey.isPressed)
+                {
+                    x -= 1f;
+                }
+
+                if (kb.dKey.isPressed)
+                {
+                    x += 1f;
+                }
+
+                s.MoveX = x;
+                s.JumpHeld = kb.spaceKey.isPressed;
+                s.JumpPressed = kb.spaceKey.wasPressedThisFrame;
+                s.DashPressed = kb.leftShiftKey.wasPressedThisFrame;
+                s.RollPressed = kb.leftCtrlKey.wasPressedThisFrame;
+                s.FireHeld = kb.jKey.isPressed;
+                s.FirePressed = kb.jKey.wasPressedThisFrame;
+
+                if (kb.digit1Key.wasPressedThisFrame)
+                {
+                    s.SwitchSlot = 0;
+                }
+                else if (kb.digit2Key.wasPressedThisFrame)
+                {
+                    s.SwitchSlot = 1;
+                }
+                else if (kb.digit3Key.wasPressedThisFrame)
+                {
+                    s.SwitchSlot = 2;
+                }
+
+                if (kb.qKey.wasPressedThisFrame)
+                {
+                    s.CycleWeapon = -1;
+                }
+                else if (kb.eKey.wasPressedThisFrame)
+                {
+                    s.CycleWeapon = 1;
+                }
+
+                s.ReloadPressed = kb.rKey.wasPressedThisFrame;
+                s.MolotovPressed = kb.gKey.wasPressedThisFrame;
+
+                if (Mouse.current == null)
+                {
+                    float ax = x;
+                    float ay = 0f;
+                    if (kb.wKey.isPressed)
+                    {
+                        ay += 1f;
+                    }
+
+                    if (kb.sKey.isPressed)
+                    {
+                        ay -= 1f;
+                    }
+
+                    if (Mathf.Abs(ax) + Mathf.Abs(ay) > 0.01f)
+                    {
+                        lastAim = new Vector2(ax, ay);
+                    }
+                }
+            }
+
+            Mouse mouse = Mouse.current;
+            if (mouse != null)
+            {
+                s.FireHeld |= mouse.leftButton.isPressed;
+                s.FirePressed |= mouse.leftButton.wasPressedThisFrame;
+                Vector2 aim = MouseAim(playerPos);
+                if (aim.sqrMagnitude > 0.0001f)
+                {
+                    lastAim = aim;
+                }
+            }
+
+            s.Aim = SimConst.Snap8(lastAim);
+            return s;
+        }
+
+        InputSnapshot SampleArrows()
+        {
+            InputSnapshot s = InputSnapshot.Neutral;
+            Keyboard kb = Keyboard.current;
+            if (kb == null)
+            {
+                s.Aim = SimConst.Snap8(lastAim);
+                return s;
+            }
+
+            float x = 0f;
+            if (kb.leftArrowKey.isPressed)
+            {
+                x -= 1f;
+            }
+
+            if (kb.rightArrowKey.isPressed)
+            {
+                x += 1f;
+            }
+
+            s.MoveX = x;
+            s.JumpHeld = kb.rightShiftKey.isPressed;
+            s.JumpPressed = kb.rightShiftKey.wasPressedThisFrame;
+            s.DashPressed = kb.rightCtrlKey.wasPressedThisFrame;
+            s.RollPressed = kb.slashKey.wasPressedThisFrame;
+            s.FireHeld = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed;
+            s.FirePressed = kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame;
+
+            if (kb.numpad1Key.wasPressedThisFrame)
+            {
+                s.SwitchSlot = 0;
+            }
+            else if (kb.numpad2Key.wasPressedThisFrame)
+            {
+                s.SwitchSlot = 1;
+            }
+            else if (kb.numpad3Key.wasPressedThisFrame)
+            {
+                s.SwitchSlot = 2;
+            }
+
+            s.ReloadPressed = kb.numpad0Key.wasPressedThisFrame;
+            s.MolotovPressed = kb.numpadPeriodKey.wasPressedThisFrame;
+
+            float ay = 0f;
+            if (kb.upArrowKey.isPressed)
+            {
+                ay += 1f;
+            }
+
+            if (kb.downArrowKey.isPressed)
+            {
+                ay -= 1f;
+            }
+
+            if (Mathf.Abs(x) + Mathf.Abs(ay) > 0.01f)
+            {
+                lastAim = new Vector2(x, ay);
+            }
+
+            s.Aim = SimConst.Snap8(lastAim);
+            return s;
+        }
+
+        InputSnapshot SampleGamepad()
+        {
+            InputSnapshot s = InputSnapshot.Neutral;
+            Gamepad pad = ResolveGamepad(GamepadIndex);
+            if (pad == null)
+            {
+                s.Aim = SimConst.Snap8(lastAim);
+                return s;
+            }
+
+            Vector2 move = pad.leftStick.ReadValue();
+            s.MoveX = Deadzone(move.x);
+            s.JumpHeld = pad.buttonSouth.isPressed;
+            s.JumpPressed = pad.buttonSouth.wasPressedThisFrame;
+            s.DashPressed = pad.buttonEast.wasPressedThisFrame;
+            s.RollPressed = pad.buttonWest.wasPressedThisFrame;
+            s.FireHeld = pad.rightTrigger.ReadValue() > 0.4f;
+            s.FirePressed = pad.rightTrigger.wasPressedThisFrame;
+
+            if (pad.leftShoulder.wasPressedThisFrame)
+            {
+                s.CycleWeapon = -1;
+            }
+            else if (pad.rightShoulder.wasPressedThisFrame)
+            {
+                s.CycleWeapon = 1;
+            }
+
+            s.ReloadPressed = pad.dpad != null && pad.dpad.down.wasPressedThisFrame;
+            s.MolotovPressed = pad.buttonNorth.wasPressedThisFrame;
+
+            Vector2 stick = pad.rightStick.ReadValue();
+            if (stick.magnitude > 0.4f)
+            {
+                aimLocked = true;
+                lastAim = stick;
+            }
+            else if (!aimLocked && Mathf.Abs(move.x) > 0.3f)
+            {
+                lastAim = new Vector2(Mathf.Sign(move.x), 0f);
+            }
+
+            s.Aim = SimConst.Snap8(lastAim);
+            return s;
+        }
+
+        public static int GamepadCount
+        {
+            get { return Gamepad.all.Count; }
+        }
+
+        public static bool GamepadJoinPressed(int index)
+        {
+            Gamepad pad = ResolveGamepad(index);
+            return pad != null && (pad.startButton.wasPressedThisFrame || pad.buttonSouth.wasPressedThisFrame);
+        }
+
+        public static bool JoinKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.f2Key.wasPressedThisFrame;
+        }
+
+        public static bool HelpKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.f1Key.wasPressedThisFrame;
+        }
+
+        public static bool ArtQualityKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.f3Key.wasPressedThisFrame;
+        }
+
+        public static bool HurtTestKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            return kb != null && kb.f4Key.wasPressedThisFrame;
+        }
+#elif ENABLE_LEGACY_INPUT_MANAGER
+        Vector2 LegacyMouseAim(Vector2 playerPos)
+        {
+            if (Cam == null)
+            {
+                return Vector2.zero;
+            }
+
+            Vector3 screen = Input.mousePosition;
+            Vector3 world = Cam.ScreenToWorldPoint(new Vector3(screen.x, screen.y, -Cam.transform.position.z));
+            Vector2 origin = playerPos + new Vector2(0f, SimConst.PlayerSize.y * 0.62f);
+            Vector2 dir = new Vector2(world.x, world.y) - origin;
+            if (dir.sqrMagnitude < 0.09f)
+            {
+                return Vector2.zero;
+            }
+
+            return dir;
+        }
+
+        InputSnapshot SampleLegacy(Vector2 playerPos)
+        {
+            InputSnapshot s = InputSnapshot.Neutral;
+            float x = 0f;
+            bool arrows = Kind == InputDeviceKind.KeyboardArrows;
+
+            if (arrows)
+            {
+                if (Input.GetKey(KeyCode.LeftArrow))
+                {
+                    x -= 1f;
+                }
+
+                if (Input.GetKey(KeyCode.RightArrow))
+                {
+                    x += 1f;
+                }
+
+                s.MoveX = x;
+                s.JumpHeld = Input.GetKey(KeyCode.RightShift);
+                s.JumpPressed = Input.GetKeyDown(KeyCode.RightShift);
+                s.DashPressed = Input.GetKeyDown(KeyCode.RightControl);
+                s.RollPressed = Input.GetKeyDown(KeyCode.Slash);
+                s.FireHeld = Input.GetKey(KeyCode.Return) || Input.GetKey(KeyCode.KeypadEnter);
+                s.FirePressed = Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
+
+                if (Input.GetKeyDown(KeyCode.Keypad1))
+                {
+                    s.SwitchSlot = 0;
+                }
+                else if (Input.GetKeyDown(KeyCode.Keypad2))
+                {
+                    s.SwitchSlot = 1;
+                }
+                else if (Input.GetKeyDown(KeyCode.Keypad3))
+                {
+                    s.SwitchSlot = 2;
+                }
+
+                s.ReloadPressed = Input.GetKeyDown(KeyCode.Keypad0);
+                s.MolotovPressed = Input.GetKeyDown(KeyCode.KeypadPeriod);
+
+                float ay = 0f;
+                if (Input.GetKey(KeyCode.UpArrow))
+                {
+                    ay += 1f;
+                }
+
+                if (Input.GetKey(KeyCode.DownArrow))
+                {
+                    ay -= 1f;
+                }
+
+                if (Mathf.Abs(x) + Mathf.Abs(ay) > 0.01f)
+                {
+                    lastAim = new Vector2(x, ay);
+                }
+            }
+            else
+            {
+                if (Input.GetKey(KeyCode.A))
+                {
+                    x -= 1f;
+                }
+
+                if (Input.GetKey(KeyCode.D))
+                {
+                    x += 1f;
+                }
+
+                s.MoveX = x;
+                s.JumpHeld = Input.GetKey(KeyCode.Space);
+                s.JumpPressed = Input.GetKeyDown(KeyCode.Space);
+                s.DashPressed = Input.GetKeyDown(KeyCode.LeftShift);
+                s.RollPressed = Input.GetKeyDown(KeyCode.LeftControl);
+                s.FireHeld = Input.GetMouseButton(0) || Input.GetKey(KeyCode.J);
+                s.FirePressed = Input.GetMouseButtonDown(0) || Input.GetKeyDown(KeyCode.J);
+
+                if (Input.GetKeyDown(KeyCode.Alpha1))
+                {
+                    s.SwitchSlot = 0;
+                }
+                else if (Input.GetKeyDown(KeyCode.Alpha2))
+                {
+                    s.SwitchSlot = 1;
+                }
+                else if (Input.GetKeyDown(KeyCode.Alpha3))
+                {
+                    s.SwitchSlot = 2;
+                }
+
+                if (Input.GetKeyDown(KeyCode.Q))
+                {
+                    s.CycleWeapon = -1;
+                }
+                else if (Input.GetKeyDown(KeyCode.E))
+                {
+                    s.CycleWeapon = 1;
+                }
+
+                s.ReloadPressed = Input.GetKeyDown(KeyCode.R);
+                s.MolotovPressed = Input.GetKeyDown(KeyCode.G);
+
+                Vector2 aim = LegacyMouseAim(playerPos);
+                if (aim.sqrMagnitude > 0.0001f)
+                {
+                    lastAim = aim;
+                }
+            }
+
+            s.Aim = SimConst.Snap8(lastAim);
+            return s;
+        }
+
+        public static int GamepadCount
+        {
+            get { return 0; }
+        }
+
+        public static bool GamepadJoinPressed(int index)
+        {
+            return false;
+        }
+
+        public static bool JoinKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.F2);
+        }
+
+        public static bool HelpKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.F1);
+        }
+
+        public static bool ArtQualityKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.F3);
+        }
+
+        public static bool HurtTestKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.F4);
+        }
+#else
+        public static int GamepadCount
+        {
+            get { return 0; }
+        }
+
+        public static bool GamepadJoinPressed(int index)
+        {
+            return false;
+        }
+
+        public static bool JoinKeyPressed()
+        {
+            return false;
+        }
+
+        public static bool HelpKeyPressed()
+        {
+            return false;
+        }
+
+        public static bool ArtQualityKeyPressed()
+        {
+            return false;
+        }
+
+        public static bool HurtTestKeyPressed()
+        {
+            return false;
+        }
+#endif
+    }
+}

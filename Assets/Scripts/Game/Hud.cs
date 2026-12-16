@@ -1,0 +1,353 @@
+using UnityEngine;
+using M0.Art;
+using M0.Sim;
+
+namespace M0.Game
+{
+    /// <summary>
+    /// Paper-and-ink IMGUI overlay (spec P0-4). One design unit is Screen.height / 360 pixels, so
+    /// every panel keeps its 12 u safe border, the 9 u minimum font size and stays clear of the
+    /// 190 x 120 u panic area in the bottom right corner.
+    ///
+    /// M2 adds the weapon slot readout (mag / reserve per gun), the molotov count, the butcher bar,
+    /// the checkpoint toast and the co-op downed / revive prompt.
+    /// </summary>
+    public sealed class Hud : MonoBehaviour
+    {
+        public GameRoot Root;
+        public bool ShowHelp = true;
+
+        GUIStyle title;
+        GUIStyle body;
+        GUIStyle small;
+        Texture2D white;
+        float s = -1f;
+
+        void OnGUI()
+        {
+            if (Root == null)
+            {
+                return;
+            }
+
+            if (white == null)
+            {
+                white = Texture2D.whiteTexture;
+            }
+
+            float scale = Screen.height / ArtSpec.CanvasH;
+            if (title == null || Mathf.Abs(scale - s) > 0.001f)
+            {
+                s = scale;
+                BuildStyles();
+            }
+
+            if (Root.World != null && Root.World.FlashT > 0f)
+            {
+                Color flash = ArtSpec.WhiteHot;
+                flash.a = FxConst.KillFlashAlpha;
+                Fill(new Rect(0f, 0f, Screen.width, Screen.height), flash);
+            }
+
+            DrawPlayerPanels();
+            DrawStatus();
+            DrawBossBar();
+            DrawCheckpoint();
+            DrawDowned();
+            DrawJoinHint();
+            DrawVictory();
+            if (ShowHelp)
+            {
+                DrawHelp();
+            }
+            else
+            {
+                DrawFoldedHint();
+            }
+
+            GUI.color = Color.white;
+        }
+
+        void BuildStyles()
+        {
+            title = new GUIStyle(GUI.skin.label);
+            title.fontSize = Mathf.RoundToInt(11f * s);
+            title.fontStyle = FontStyle.Bold;
+            title.normal.textColor = ArtSpec.Ink;
+
+            body = new GUIStyle(title);
+            body.fontSize = Mathf.RoundToInt(10f * s);
+            body.fontStyle = FontStyle.Normal;
+            body.normal.textColor = ArtSpec.Ink;
+
+            small = new GUIStyle(body);
+            small.fontSize = Mathf.RoundToInt(9f * s);
+            small.normal.textColor = ArtSpec.Ink2;
+        }
+
+        // ---- helpers ---------------------------------------------------------
+
+        static Rect U(float x, float y, float w, float h, float s)
+        {
+            return new Rect(x * s, y * s, w * s, h * s);
+        }
+
+        void Fill(Rect rect, Color color)
+        {
+            Color previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, white);
+            GUI.color = previous;
+        }
+
+        /// <summary>Paper panel with a 2.4 u ink contour and a hard 4 u shadow.</summary>
+        void PaperPanel(Rect rect)
+        {
+            float ink = ArtSpec.LineOuter * s;
+            Fill(new Rect(rect.x + 4f * s, rect.y + 4f * s, rect.width, rect.height), new Color(ArtSpec.Ink.r, ArtSpec.Ink.g, ArtSpec.Ink.b, 0.45f));
+            Fill(rect, ArtSpec.Paper);
+            Fill(new Rect(rect.x, rect.y, rect.width, ink), ArtSpec.Ink);
+            Fill(new Rect(rect.x, rect.yMax - ink, rect.width, ink), ArtSpec.Ink);
+            Fill(new Rect(rect.x, rect.y, ink, rect.height), ArtSpec.Ink);
+            Fill(new Rect(rect.xMax - ink, rect.y, ink, rect.height), ArtSpec.Ink);
+        }
+
+        // ---- panels ----------------------------------------------------------
+
+        void DrawPlayerPanels()
+        {
+            for (int i = 0; i < Root.Players.Count; i++)
+            {
+                SimPlayer p = Root.Players[i];
+                float top = ArtSpec.SafeEdge + i * 60f;
+                Rect panel = U(ArtSpec.SafeEdge, top, 216f, 52f, s);
+                PaperPanel(panel);
+
+                Color accent = i == 0 ? ArtSpec.Crimson : ArtSpec.Gold;
+                Fill(U(ArtSpec.SafeEdge + 8f, top + 24f, 200f, 10f, s), ArtSpec.Paper2);
+                float pct = Mathf.Clamp01(p.Hp / p.MaxHp);
+                Fill(U(ArtSpec.SafeEdge + 9.2f, top + 25.2f, 197.6f * pct, 7.6f, s), accent);
+
+                string state;
+                if (p.Downed)
+                {
+                    state = "DOWN";
+                }
+                else if (p.Dead)
+                {
+                    state = "RESPAWN";
+                }
+                else
+                {
+                    state = StateLabel(p);
+                }
+
+                GUI.Label(U(ArtSpec.SafeEdge + 8f, top + 4f, 204f, 18f, s),
+                    (i == 0 ? "P1" : "P2") + "   " + state + "   " + Mathf.RoundToInt(p.Hp) + " HP", body);
+
+                WeaponDef def = p.CurrentWeapon;
+                string weapon;
+                if (p.ReloadT > 0f)
+                {
+                    weapon = (p.SlotIndex + 1) + " " + def.Name + "  RELOAD";
+                }
+                else
+                {
+                    weapon = (p.SlotIndex + 1) + " " + def.Name + "  " + p.Mag + "/" + p.Reserve;
+                }
+
+                GUI.Label(U(ArtSpec.SafeEdge + 8f, top + 34f, 206f, 16f, s),
+                    weapon + "   MOLOTOV " + p.Molotovs, small);
+
+                // three slot pips, the active one filled with the player accent
+                for (int k = 0; k < 3; k++)
+                {
+                    float px = ArtSpec.SafeEdge + 186f + (k % 3) * 9f;
+                    float py = top + 34f + (k / 3) * 9f;
+                    Fill(U(px, py, 7f, 7f, s), k == p.SlotIndex ? accent : ArtSpec.Paper2);
+                }
+            }
+        }
+
+        static string StateLabel(SimPlayer p)
+        {
+            if (p.Dashing)
+            {
+                return "DASH";
+            }
+
+            if (p.Rolling)
+            {
+                return "ROLL";
+            }
+
+            if (!p.OnGround)
+            {
+                return p.AirJumpsLeft > 0 ? "AIR+JUMP" : "AIR";
+            }
+
+            return Mathf.Abs(p.Vel.x) > 12f ? "RUN" : "READY";
+        }
+
+        void DrawStatus()
+        {
+            Rect panel = U(ArtSpec.CanvasW - ArtSpec.SafeEdge - 208f, ArtSpec.SafeEdge, 208f, 40f, s);
+            PaperPanel(panel);
+
+            SimWorld world = Root.World;
+            string zone = world != null ? world.ZoneName : "ALLEY";
+            int wave = world != null ? world.WaveNumber : 0;
+            int total = world != null ? world.WaveTotal : 0;
+            float time = world != null ? world.RunTime : 0f;
+
+            GUI.Label(U(ArtSpec.CanvasW - ArtSpec.SafeEdge - 200f, ArtSpec.SafeEdge + 4f, 196f, 18f, s),
+                zone + "   WAVE " + wave + "/" + total, small);
+            GUI.Label(U(ArtSpec.CanvasW - ArtSpec.SafeEdge - 200f, ArtSpec.SafeEdge + 20f, 196f, 18f, s),
+                "TIME " + Clock(time) + "   ART " + ArtLibrary.Quality.ToString().ToUpper(), small);
+        }
+
+        static string Clock(float seconds)
+        {
+            int total = Mathf.FloorToInt(seconds);
+            int minutes = total / 60;
+            int rest = total % 60;
+            return minutes + ":" + (rest < 10 ? "0" : "") + rest;
+        }
+
+        void DrawBossBar()
+        {
+            SimWorld world = Root.World;
+            if (world == null || (!world.BossActive && !world.BossDefeated))
+            {
+                return;
+            }
+
+            Rect panel = U(140f, 286f, 300f, 28f, s);
+            PaperPanel(panel);
+
+            float ratio = world.BossDefeated || world.Boss == null
+                ? 0f
+                : Mathf.Clamp01(world.Boss.Hp / world.Boss.MaxHp);
+
+            Fill(U(148f, 300f, 284f, 10f, s), ArtSpec.Paper2);
+            Fill(U(149.2f, 301.2f, 281.6f * ratio, 7.6f, s), ArtSpec.Crimson);
+
+            string label;
+            if (world.BossDefeated)
+            {
+                label = "BUTCHER DOWN";
+            }
+            else if (world.Boss != null && world.Boss.Phase >= 2)
+            {
+                label = "BUTCHER  PHASE 2   (BACK = x2.5)";
+            }
+            else
+            {
+                label = "BUTCHER  PHASE 1   (BACK = x2.5)";
+            }
+
+            GUI.Label(U(148f, 289f, 284f, 16f, s), label, small);
+        }
+
+        void DrawCheckpoint()
+        {
+            SimWorld world = Root.World;
+            if (world == null || world.CheckpointToastT <= 0f)
+            {
+                return;
+            }
+
+            Rect panel = U(216f, 94f, 208f, 26f, s);
+            PaperPanel(panel);
+            GUI.Label(U(224f, 99f, 196f, 18f, s), "CHECKPOINT   -   AMMO RESUPPLIED", body);
+        }
+
+        void DrawDowned()
+        {
+            SimWorld world = Root.World;
+            if (world == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < Root.Players.Count; i++)
+            {
+                SimPlayer p = Root.Players[i];
+                if (!p.Downed)
+                {
+                    continue;
+                }
+
+                Rect panel = U(206f, 146f + i * 58f, 228f, 52f, s);
+                PaperPanel(panel);
+                GUI.Label(U(214f, 151f + i * 58f, 214f, 18f, s),
+                    (i == 0 ? "P1" : "P2") + " DOWN   " + Mathf.CeilToInt(SimConst.BleedOutTime - p.DownT) + "s", body);
+
+                Fill(U(214f, 178f + i * 58f, 212f, 9f, s), ArtSpec.Paper2);
+                float ratio = Mathf.Clamp01(p.ReviveProgress / SimConst.ReviveTime);
+                Fill(U(215.2f, 179.2f + i * 58f, 209.6f * ratio, 6.6f, s), ArtSpec.Gold);
+
+                GUI.Label(U(214f, 168f + i * 58f, 214f, 14f, s),
+                    ratio > 0f ? "REVIVING  " + Mathf.RoundToInt(ratio * 100f) + "%" : "PARTNER: STAND CLOSE TO REVIVE", small);
+            }
+        }
+
+        void DrawJoinHint()
+        {
+            if (Root.Players.Count >= 2 || (Root.World != null && Root.World.BossActive))
+            {
+                return;
+            }
+
+            Rect panel = U(180f, 240f, 260f, 26f, s);
+            PaperPanel(panel);
+            GUI.Label(U(188f, 245f, 250f, 18f, s), "PLAYER 2  -  F2  or  PAD START / A", body);
+        }
+
+        void DrawVictory()
+        {
+            SimWorld world = Root.World;
+            if (world == null || !world.BossDefeated)
+            {
+                return;
+            }
+
+            Rect panel = U(170f, 150f, 300f, 64f, s);
+            PaperPanel(panel);
+            GUI.Label(U(180f, 157f, 280f, 22f, s), "BUTCHER DOWN", title);
+            GUI.Label(U(180f, 177f, 280f, 16f, s),
+                "TIME " + Clock(world.RunTime) + "   DEATHS " + TotalDeaths(), small);
+            GUI.Label(U(180f, 193f, 280f, 16f, s), "F1 HELP   F3 ART   F2 CO-OP", small);
+        }
+
+        int TotalDeaths()
+        {
+            int deaths = 0;
+            for (int i = 0; i < Root.Players.Count; i++)
+            {
+                deaths += Root.Players[i].Deaths;
+            }
+
+            return deaths;
+        }
+
+        void DrawHelp()
+        {
+            Rect panel = U(ArtSpec.SafeEdge, ArtSpec.CanvasH - ArtSpec.SafeEdge - 50f, 330f, 50f, s);
+            PaperPanel(panel);
+
+            float x = ArtSpec.SafeEdge + 8f;
+            float y = ArtSpec.CanvasH - ArtSpec.SafeEdge - 44f;
+            GUI.Label(U(x, y, 320f, 14f, s), "P1  A/D run  SPACE jump x2  SHIFT dash  CTRL roll", small);
+            GUI.Label(U(x, y + 13f, 320f, 14f, s), "    1/2/3 weapon  R reload  G molotov  MOUSE aim/fire", small);
+            GUI.Label(U(x, y + 26f, 320f, 14f, s), "P2  F2 join  ARROWS aim  ENTER fire  NUMPAD 1-3 / . / 0", small);
+        }
+
+        void DrawFoldedHint()
+        {
+            Rect panel = U(ArtSpec.SafeEdge, ArtSpec.CanvasH - ArtSpec.SafeEdge - 26f, 96f, 24f, s);
+            PaperPanel(panel);
+            GUI.Label(U(ArtSpec.SafeEdge + 8f, ArtSpec.CanvasH - ArtSpec.SafeEdge - 22f, 90f, 18f, s), "F1  help", small);
+        }
+    }
+}
