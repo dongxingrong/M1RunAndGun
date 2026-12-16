@@ -56,7 +56,19 @@ namespace M0.Game
             filter.mesh = mesh;
 
             meshRenderer = go.AddComponent<MeshRenderer>();
-            Shader shader = Shader.Find("Sprites/Default");
+            // M10: when the URP 2D asset is active prefer the URP sprite shader, so the ray mesh
+            // keeps vertex colours instead of falling back to a magenta built-in material.
+            Shader shader = null;
+            if (UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline != null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+
             if (shader == null)
             {
                 shader = Shader.Find("Unlit/Color");

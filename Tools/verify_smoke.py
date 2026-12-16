@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""M12 offline smoke: the acceptance checklist that can be proven without Unity.
+
+The sandbox has no Unity, no Roslyn and no .NET, so "smoke" here means static checks over the
+real source and the checked-in project files. Everything that needs the editor (rendering,
+IMGUI, the Input System, audio, a real player build) is listed in README section 5 and is NOT
+claimed by this script.
+
+Checks:
+  1. three stages: LevelOne / LevelTwo / LevelThree each declare ApplyWorld + Build, and
+     GameRoot.StartLevel switches all three
+  2. campaign flow: menu -> stage 1 -> 2 -> 3 -> results -> credits -> menu
+  3. local co-op: F2 / pad join, second player spawn, HUD join hint, results co-op line
+  4. bosses: Boss / Boss2 / Boss3 wiring, phases, summon thresholds, core multiplier
+  5. save: ProgressStore keys and every PlayerPrefs.Save, GameSettings keys, InputBindings keys
+  6. settings: audio / display / keys, five resolutions, ApplyDisplay, F1 help + perf overlay
+  7. font fallback: UiFont returns null on Procedural, three panels rebuild on availability
+  8. F3 tiers: three ArtQuality values, Cycle wraps, quality change rebuilds the pools
+  9. GC audit guards: the M12 caches and pools are still in place, and the hot HUD draw
+     methods contain no per-frame string concatenation
+ 10. build settings: Player Settings values, boot scene first in the build list, Validate menu
+
+Usage: python3 Tools/verify_smoke.py
+Exit code 0 = every offline check passed.
+"""
+
+import os
+import re
+import sys
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+SCRIPTS = os.path.join(ROOT, "Assets", "Scripts")
+EDITOR = os.path.join(ROOT, "Assets", "Editor")
+SETTINGS = os.path.join(ROOT, "ProjectSettings", "ProjectSettings.asset")
+
+problems = []
+checks = 0
+
+
+def read(rel):
+    path = os.path.join(ROOT, rel)
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def ok(condition, message):
+    global checks
+    checks += 1
+    if not condition:
+        problems.append(message)
+
+
+def body(source, signature):
+    """Text between the braces that follow signature, or '' when the member is missing."""
+    start = source.find(signature)
+    if start < 0:
+        return ""
+    brace = source.find("{", start)
+    if brace < 0:
+        return ""
+    depth = 0
+    for i in range(brace, len(source)):
+        if source[i] == "{":
+            depth += 1
+        elif source[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace + 1:i]
+    return ""
+
+
+def check_stages():
+    game_root = read("Assets/Scripts/Game/GameRoot.cs")
+    for level in ("LevelOne", "LevelTwo", "LevelThree"):
+        src = read("Assets/Scripts/Game/%s.cs" % level)
+        ok("public static void ApplyWorld(SimWorld world)" in src,
+           "%s is missing ApplyWorld" % level)
+        ok("public static List<PropView> Build(Transform root, SimWorld world, out ArenaGateView gate)" in src,
+           "%s is missing Build" % level)
+        ok("%s.ApplyWorld(world)" % level in game_root, "GameRoot does not call %s.ApplyWorld" % level)
+        ok("%s.Build(levelRoot, world, out gate)" % level in game_root,
+           "GameRoot does not call %s.Build" % level)
+
+    start = body(game_root, "public void StartLevel(int index)")
+    ok("Mathf.Clamp(index, 1, 3)" in start, "StartLevel does not clamp to three stages")
+    ok(start.count("case 3:") >= 2, "StartLevel has no stage 3 branch")
+    ok(start.count("case 2:") >= 2, "StartLevel has no stage 2 branch")
+    ok("ProgressStore.Unlock(levelIndex)" in start, "StartLevel does not autosave the unlock")
+
+
+def check_campaign():
+    game_root = read("Assets/Scripts/Game/GameRoot.cs")
+    results = body(game_root, "public void ConfirmResults()")
+    ok("StartLevel(2)" in results, "stage 1 clear does not hand off to stage 2")
+    ok("StartLevel(3)" in results, "stage 2 clear does not hand off to stage 3")
+    ok("GameState.Credits" in results, "stage 3 clear does not roll the credits")
+    clear = body(game_root, "void CheckStageClear()")
+    ok("GameState.Results" in clear, "boss death does not enter the clear report")
+    ok("ProgressStore.RecordClear(levelIndex, world.RunTime)" in clear, "clear time is not saved")
+    ok("ProgressStore.CompleteCampaign()" in clear, "campaign completion is not saved")
+    update = body(game_root, "void Update()")
+    ok("EnterMenu()" in update, "credits do not return to the menu")
+    menu = body(game_root, "public void EnterMenu()")
+    ok("world = null" in menu and "state = GameState.Menu" in menu, "EnterMenu does not reset the run")
+
+
+def check_coop():
+    game_root = read("Assets/Scripts/Game/GameRoot.cs")
+    join = body(game_root, "void TryJoin()")
+    ok("InputRouter.GamepadJoinPressed(freePad)" in join, "no gamepad join path")
+    ok("InputRouter.JoinKeyPressed()" in join, "no F2 join path")
+    ok("players.Count >= 2" in join, "co-op is not capped at two players")
+    add = body(game_root, "void AddPlayer(Vector2 spawn, InputDeviceKind kind, int gamepad)")
+    ok("world.Players.Add(sim)" in add, "the joined player is not added to the simulation")
+    ok("PlayerView" in add, "the joined player has no view")
+    hud = read("Assets/Scripts/Game/Hud.cs")
+    ok("PLAYER 2   -   F2  OR  PAD START" in hud, "the HUD lost its player 2 join hint")
+    ok("DrawDowned" in hud and "REVIVING" in hud, "the downed / revive HUD is missing")
+    ok("2 PLAYERS   P1 " in hud, "the results screen lost its co-op line")
+    player = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("DownT" in player and "ReviveProgress" in player, "the simulation lost the revive state")
+
+
+def check_bosses():
+    for level, boss in (("LevelOne", "EnemyKind.Boss"), ("LevelTwo", "EnemyKind.Boss2"),
+                        ("LevelThree", "EnemyKind.Boss3")):
+        src = read("Assets/Scripts/Game/%s.cs" % level)
+        ok("world.BossKind = %s" % boss in src, "%s does not set %s" % (level, boss))
+    enemy = read("Assets/Scripts/Core/SimEnemy.cs")
+    ok("IsOverseer" in enemy and "CoreOpen" in enemy, "the overseer core is missing")
+    ok("public int Phase = 1;" in enemy, "the bosses lost their phase field")
+    world = read("Assets/Scripts/Core/SimWorld.cs")
+    ok("SpawnBoss()" in world, "no boss spawn")
+    ok("EnterBossPhase2(" in world and "EnterBossPhase3(" in world, "the boss phase transitions are missing")
+    ok("enemy.MaxHp * 0.62f" in world, "the overseer phase two threshold is missing")
+    ok("enemy.MaxHp * 0.3f" in world, "the overseer phase three threshold is missing")
+    ok("enemy.MaxHp * 0.55f" in world, "the stage 1 / 2 boss phase threshold is missing")
+    ok("SpawnDrop(EnemyKind.HeavyGunner" in world, "the overseer summons are missing")
+    ok("BossActive" in world and "BossDefeated" in world, "boss state flags are missing")
+
+
+def check_save():
+    store = read("Assets/Scripts/Game/ProgressStore.cs")
+    for key in ("M5.progress.level2", "M5.progress.level3", "M5.progress.ending",
+                "M5.progress.bestTime"):
+        ok(key in store, "ProgressStore lost the key %s" % key)
+    ok(store.count("PlayerPrefs.Save()") >= 4, "ProgressStore does not save after every write")
+    ok("BestTimeKeys" in store, "best time keys are not pre-built (per-frame allocation)")
+    ok("BestTimePrefix + Mathf.Clamp" not in store, "best time key is still concatenated per call")
+    settings = read("Assets/Scripts/Game/GameSettings.cs")
+    for key in ("M10.audio.master", "M10.audio.music", "M10.audio.sfx",
+                "M10.display.fullscreen", "M10.display.width", "M10.display.height"):
+        ok(key in settings, "GameSettings lost the key %s" % key)
+    binds = read("Assets/Scripts/Game/InputBindings.cs")
+    ok("M5.binds." in binds, "key bindings are not persisted")
+    ok("RESET BINDS" in read("Assets/Scripts/Game/SettingsPanel.cs"), "no reset-binds action")
+
+
+def check_settings():
+    settings = read("Assets/Scripts/Game/GameSettings.cs")
+    ok("ResolutionCount" in settings, "no resolution table")
+    ok(len(re.findall(r'^\s*"\d+ x \d+",?$', settings, re.M)) == 5, "the resolution table is not five entries")
+    ok("ApplyDisplay" in settings and "Screen.SetResolution" in settings, "display settings are not applied")
+    ok("ApplyOnBoot" in settings, "settings are not restored on boot")
+    panel = read("Assets/Scripts/Game/SettingsPanel.cs")
+    for tab in ("AUDIO", "DISPLAY", "KEYS"):
+        ok(tab in panel, "the settings page lost the %s tab" % tab)
+    audio = read("Assets/Scripts/Game/AudioDirector.cs")
+    ok("SetBusVolume" in audio or "Master" in audio, "no audio bus")
+    music = read("Assets/Scripts/Game/MusicPlayer.cs")
+    ok("enum MusicTrack" in music, "MusicTrack is missing")
+    for slot in ("Menu = 0", "LevelOne = 1", "LevelTwo = 2", "LevelThree = 3"):
+        ok(slot in music, "the %s music slot is missing" % slot)
+
+
+def check_font_fallback():
+    font = read("Assets/Scripts/Art/UiFont.cs")
+    ok("ArtQuality.Procedural" in font, "UiFont does not check the procedural tier")
+    ok("return null;" in font, "UiFont has no null fallback")
+    ok("Resources.Load<Font>" in font, "UiFont does not load the TTF from Resources")
+    for path in ("Assets/Scripts/Game/Hud.cs", "Assets/Scripts/Game/PauseMenu.cs",
+                 "Assets/Scripts/Game/SettingsPanel.cs"):
+        src = read(path)
+        ok("UiFont.Apply" in src, "%s does not apply the UI font" % os.path.basename(path))
+        ok("UiFont.Available" in src, "%s does not react to font availability" % os.path.basename(path))
+    ok("GgcPress" in font, "the font resource path changed")
+
+
+def check_quality():
+    spec = read("Assets/Scripts/Art/ArtSpec.cs")
+    ok("enum ArtQuality" in spec, "ArtQuality is missing")
+    library = read("Assets/Scripts/Art/ArtLibrary.cs")
+    ok("(ArtQuality)(((int)quality + 1) % 3)" in library, "F3 does not cycle three tiers")
+    ok("QualityChanged" in library and "cache.Clear()" in library, "a tier switch does not drop the caches")
+    ok("QualityChanged += Rebuild" in read("Assets/Scripts/Game/FxView.cs"), "FxView does not rebuild on F3")
+    ok("QualityChanged += Rebuild" in read("Assets/Scripts/Game/ParticleFx.cs"),
+       "ParticleFx does not rebuild on F3")
+    ok("ArtQuality.Procedural" in read("Assets/Scripts/Art/UiSkin.cs"), "UiSkin does not fall back on F3")
+
+
+def check_gc_audit():
+    hud = read("Assets/Scripts/Game/Hud.cs")
+    ok("CachedPair" in hud and "CachedInt" in hud, "the HUD text caches are gone")
+    ok("new GUIContent(text)" not in hud, "LabelRight allocates a GUIContent per frame")
+    ok("probe.text = text" in hud, "the GUIContent probe cache is gone")
+    ok("DrawPerf" in hud and "GC.CollectionCount(0)" in hud, "the F1 performance panel is gone")
+    for name in ("DrawPlayerPanels", "DrawStatus", "DrawBossBar", "DrawDowned", "DrawVictory"):
+        method = body(hud, "void %s()" % name) or body(hud, "bool %s()" % name)
+        ok(len(method) > 120, "%s could not be located" % name)
+        ok('+ "' not in method, "%s still concatenates strings every frame" % name)
+        ok(".ToString(" not in method, "%s still calls ToString every frame" % name)
+    ok('order.Split' not in hud, "the mission card still splits a string every frame")
+    ok("CreditLines" in hud and "CreditHeader" in hud, "the credits table is rebuilt every frame")
+
+    parallax = read("Assets/Scripts/Game/ParallaxCity.cs")
+    ok("zoneName == lastName" in parallax, "SetZone still resolves the zone every frame")
+    art = read("Assets/Scripts/Art/ArtDraw.cs")
+    ok('case "ALLEY"' in art, "EnvKeyOfName still lower-cases every call")
+    ok('"ui_bar_fill_" + fill' not in read("Assets/Scripts/Art/UiSkin.cs"),
+       "UiSkin.Bar still concatenates the fill name every frame")
+
+    enemy_view = read("Assets/Scripts/Game/EnemyView.cs")
+    ok("public void Unbind()" in enemy_view and "public string ArtId" in enemy_view,
+       "EnemyView has no pool interface")
+    game_root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("TakeEnemyView" in game_root and "ReleaseEnemyView" in game_root,
+       "GameRoot does not pool enemy views")
+    ok("Destroy(pair.Value.gameObject)" not in game_root, "enemies are still destroyed per wave")
+    ok("readonly Dictionary<string, Stack<EnemyView>> enemyPool" in game_root, "no enemy pool field")
+
+    particle = read("Assets/Scripts/Game/ParticleFx.cs")
+    ok("const int MaxParticles = 240" in particle, "the particle pool shrank")
+    fx = read("Assets/Scripts/Game/FxView.cs")
+    for pool in ("MaxTracers", "MaxSparks", "MaxBullets", "MaxBottles", "MaxFires", "MaxExplosions"):
+        ok(pool in fx, "FxView lost the %s pool" % pool)
+
+
+def check_build_settings():
+    ok(os.path.exists(SETTINGS), "ProjectSettings.asset is missing")
+    text = read("ProjectSettings/ProjectSettings.asset")
+    fields = {
+        "companyName": "cj",
+        "productName": "M12 Run And Gun",
+        "defaultScreenWidth": "1280",
+        "defaultScreenHeight": "720",
+        "m_ActiveColorSpace": "1",  # linear
+        "activeInputHandler": "1",  # new Input System
+        "runInBackground": "1",
+        "fullscreenMode": "3",      # windowed
+        "bundleVersion": "1.2.0",
+    }
+    for key, value in fields.items():
+        match = re.search(r"^\s*%s:\s*(.+?)\s*$" % key, text, re.M)
+        ok(match is not None, "ProjectSettings is missing %s" % key)
+        if match:
+            ok(match.group(1) == value,
+               "ProjectSettings %s is %s, expected %s" % (key, match.group(1), value))
+
+    setup = read("Assets/Editor/M5ProjectSetup.cs")
+    ok('Assets/Scenes/M5_Boot.unity' in setup, "the boot scene path changed")
+    ok("scenes.Add(new EditorBuildSettingsScene(ScenePath, true));" in setup,
+       "the boot scene is not inserted first and enabled")
+    ok("EditorBuildSettings.scenes = scenes.ToArray();" in setup, "the build list is never written")
+    build = body(setup, "static void EnsureBuildSettings()")
+    ok(build.find("scenes.Add(new EditorBuildSettingsScene(ScenePath, true))") <
+       build.find("EditorBuildSettings.scenes = scenes.ToArray()"), "boot scene is not first")
+
+    windows = read("Assets/Editor/M10BuildWindows.cs")
+    ok("Validate Build Settings" in windows, "the Validate Build Settings menu is gone")
+    ok("scenes[0] != BootScene" in windows, "Validate does not check the first scene")
+    ok('"  result             : OK"' in windows, "Validate does not print OK")
+    ok("M12RunAndGun.exe" in windows, "the build output name is stale")
+    ok("M12 Run And Gun" in windows, "the build product name is stale")
+    ok("PlayerSettings.colorSpace = ColorSpace.Linear" in windows, "the build does not force linear")
+    ok("PlayerSettings.runInBackground = true" in windows, "the build does not force runInBackground")
+
+
+def check_input():
+    router = read("Assets/Scripts/Game/InputRouter.cs")
+    for key in ("HelpKeyPressed", "ArtQualityKeyPressed", "HurtTestKeyPressed", "JoinKeyPressed",
+                "PauseKeyPressed", "ConfirmKeyPressed", "MenuAxisPressed"):
+        ok(key in router, "InputRouter lost %s" % key)
+    game_root = read("Assets/Scripts/Game/GameRoot.cs")
+    debug = body(game_root, "void DebugKeys()")
+    ok("InputRouter.HelpKeyPressed()" in debug, "F1 is not handled globally")
+    ok("InputRouter.ArtQualityKeyPressed()" in debug, "F3 is not handled globally")
+    ok("DebugKeys();" in body(game_root, "void Update()"), "DebugKeys is not called every frame")
+    step = body(game_root, "void StepSimulation()")
+    ok("HelpKeyPressed" not in step, "F1 is still stuck inside the fixed step")
+
+
+def main():
+    check_stages()
+    check_campaign()
+    check_coop()
+    check_bosses()
+    check_save()
+    check_settings()
+    check_font_fallback()
+    check_quality()
+    check_gc_audit()
+    check_build_settings()
+    check_input()
+
+    print("offline smoke checks: %d" % checks)
+    if problems:
+        print("%d problem(s):" % len(problems))
+        for problem in problems:
+            print("  FAIL " + problem)
+        return 1
+
+    print("0 problem(s)")
+    print("note: static only. Unity compile, IMGUI, Input System, audio and the player build")
+    print("      are unverified here; see README section 5.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

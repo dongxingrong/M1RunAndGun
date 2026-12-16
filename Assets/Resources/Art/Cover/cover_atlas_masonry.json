@@ -1,0 +1,67 @@
+{
+  "page": "cover_atlas_masonry.png",
+  "size": [
+    512,
+    512
+  ],
+  "cell": [
+    256,
+    256
+  ],
+  "cell_origin": "top-left, row-major",
+  "pixels_per_unit": 4,
+  "collision_size_u": [
+    64,
+    56
+  ],
+  "cells": [
+    {
+      "name": "cover_masonry_intact",
+      "x": 0,
+      "y": 264,
+      "w": 256,
+      "h": 224,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_masonry_broken",
+      "x": 256,
+      "y": 264,
+      "w": 256,
+      "h": 224,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_masonry_ruined",
+      "x": 0,
+      "y": 8,
+      "w": 256,
+      "h": 224,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    },
+    {
+      "name": "cover_masonry_debris",
+      "x": 256,
+      "y": 8,
+      "w": 256,
+      "h": 224,
+      "pivot": [
+        0.0,
+        0.0
+      ],
+      "ppu": 4
+    }
+  ]
+}

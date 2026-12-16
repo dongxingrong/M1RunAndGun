@@ -31,6 +31,7 @@ namespace M0.Game
         readonly List<InputSnapshot> snapshots = new List<InputSnapshot>(2);
         readonly List<PropView> propViews = new List<PropView>();
         readonly Dictionary<SimEnemy, EnemyView> enemyViews = new Dictionary<SimEnemy, EnemyView>();
+        readonly Dictionary<string, Stack<EnemyView>> enemyPool = new Dictionary<string, Stack<EnemyView>>();
         readonly List<int> usedPads = new List<int>();
 
         SimWorld world;
@@ -43,6 +44,8 @@ namespace M0.Game
         Hud hud;
         PauseMenu pauseMenu;
         SfxPlayer sfx;
+        AudioDirector audio;
+        SettingsPanel settings;
         ParticleFx particles;
         PickupView pickupView;
         ArenaGateView gateView;
@@ -53,7 +56,10 @@ namespace M0.Game
         GameState state = GameState.Menu;
         float resultsDelay;
         float creditsT;
+        float introT;
         bool campaignClear;
+        int menuPage;
+        int menuIndex;
 
         public List<SimPlayer> Players { get { return players; } }
         public SimWorld World { get { return world; } }
@@ -65,11 +71,31 @@ namespace M0.Game
         public float CreditsTime { get { return creditsT; } }
         public bool CampaignClear { get { return campaignClear; } }
         public bool HasSecondPlayer { get { return players.Count > 1; } }
+        public int MenuPage { get { return menuPage; } }
+        public int MenuIndex { get { return menuIndex; } }
+        public float StageIntroT { get { return introT; } }
+        public SettingsPanel Settings { get { return settings; } }
+        public bool SettingsOpen { get { return settings != null && settings.Open; } }
+
+        /// <summary>Highest stage the player may resume from; the boot menu labels CONTINUE with it.</summary>
+        public int ContinueLevel
+        {
+            get
+            {
+                if (ProgressStore.StageThreeUnlocked)
+                {
+                    return 3;
+                }
+
+                return ProgressStore.StageTwoUnlocked ? 2 : 1;
+            }
+        }
 
         void Awake()
         {
             Instance = this;
             SetupServices();
+            GameSettings.ApplyOnBoot();
             EnterMenu();
         }
 
@@ -107,11 +133,17 @@ namespace M0.Game
             hurtRays = gameObject.AddComponent<HurtRaysView>();
             particles = gameObject.AddComponent<ParticleFx>();
             pickupView = gameObject.AddComponent<PickupView>();
-            sfx = gameObject.AddComponent<SfxPlayer>();
+
+            audio = gameObject.AddComponent<AudioDirector>();
+            sfx = audio.Sfx;
 
             hud = gameObject.AddComponent<Hud>();
             hud.Root = this;
+            settings = gameObject.AddComponent<SettingsPanel>();
+            settings.Root = this;
             pauseMenu = gameObject.AddComponent<PauseMenu>();
+            pauseMenu.Root = this;
+            pauseMenu.Settings = settings;
 
             Debug.Log("[M5] Build ready. Art quality: " + ArtLibrary.Quality
                       + "  frames loaded: " + ArtLibrary.LoadedFrames
@@ -129,12 +161,22 @@ namespace M0.Game
             campaignClear = false;
             creditsT = 0f;
             resultsDelay = 0f;
+            introT = 0f;
             accumulator = 0f;
             alpha = 0f;
+            menuPage = 0;
+            menuIndex = 0;
             state = GameState.Menu;
             if (pauseMenu != null)
             {
                 pauseMenu.SetPaused(false);
+            }
+
+            if (audio != null)
+            {
+                audio.StopSfx();
+                audio.SetPaused(false);
+                audio.PlayMenu();
             }
         }
 
@@ -213,6 +255,11 @@ namespace M0.Game
             world.StageToast = label + "   " + zone;
             world.StageToastT = 3.2f;
 
+            if (parallax != null)
+            {
+                parallax.SetZone(zone);
+            }
+
             levelRoot = new GameObject("Level").transform;
             levelRoot.SetParent(transform, false);
             ArenaGateView gate;
@@ -247,12 +294,21 @@ namespace M0.Game
             resultsDelay = 0f;
             campaignClear = false;
             creditsT = 0f;
+            introT = 2.4f;
+            menuPage = 0;
             accumulator = 0f;
             alpha = 0f;
             tickCount = 0;
 
             // Autosave: standing on a stage is the only unlock condition.
             ProgressStore.Unlock(levelIndex);
+
+            if (audio != null)
+            {
+                audio.StopSfx();
+                audio.SetPaused(false);
+                audio.PlayLevel(levelIndex);
+            }
 
             Debug.Log("[M5] " + label + " started (" + zone + ")  players: " + players.Count);
         }
@@ -282,6 +338,10 @@ namespace M0.Game
             {
                 state = GameState.Credits;
                 creditsT = 0f;
+                if (audio != null)
+                {
+                    audio.PlayMenu();
+                }
             }
         }
 
@@ -295,6 +355,11 @@ namespace M0.Game
             state = GameState.Results;
             resultsDelay = 1.4f;
             campaignClear = levelIndex == 3;
+            if (audio != null)
+            {
+                audio.FadeOutMusic(0.6f);
+            }
+
             ProgressStore.RecordClear(levelIndex, world.RunTime);
             if (campaignClear)
             {
@@ -311,10 +376,7 @@ namespace M0.Game
         {
             foreach (KeyValuePair<SimEnemy, EnemyView> pair in enemyViews)
             {
-                if (pair.Value != null)
-                {
-                    Destroy(pair.Value.gameObject);
-                }
+                ReleaseEnemyView(pair.Value);
             }
 
             enemyViews.Clear();
@@ -428,8 +490,18 @@ namespace M0.Game
 
         void Update()
         {
+            // Debug / acceptance keys are global on purpose: F1 (help + perf), F3 (art tier) and F4
+            // (hurt test) used to live inside the fixed step, so they did nothing in the menu, the
+            // clear report, the credits or while paused. M12 moved them here.
+            DebugKeys();
+
             if (state == GameState.Menu)
             {
+                if (settings != null && settings.Open)
+                {
+                    return;
+                }
+
                 MenuInput();
                 return;
             }
@@ -457,16 +529,41 @@ namespace M0.Game
                     return;
                 }
 
+                if (resultsDelay <= 0f && InputRouter.BackKeyPressed())
+                {
+                    EnterMenu();
+                    return;
+                }
+
                 RenderWorld(true);
                 return;
             }
 
-            if (InputRouter.PauseKeyPressed() && pauseMenu != null)
+            if (introT > 0f)
+            {
+                // Mission card: the fixed step is frozen, the card is skippable on any confirm.
+                introT = Mathf.Max(0f, introT - Time.unscaledDeltaTime);
+                if (InputRouter.ConfirmKeyPressed() || InputRouter.BackKeyPressed())
+                {
+                    introT = 0f;
+                }
+
+                RenderWorld(true);
+                return;
+            }
+
+            if (InputRouter.PauseKeyPressed() && pauseMenu != null
+                && (settings == null || !settings.Open))
             {
                 pauseMenu.Toggle();
             }
 
             bool paused = pauseMenu != null && pauseMenu.Paused;
+            if (audio != null)
+            {
+                audio.SetPaused(paused);
+            }
+
             if (!paused)
             {
                 StepSimulation();
@@ -478,6 +575,11 @@ namespace M0.Game
             world.ZoneName = levelIndex == 3
                 ? LevelThree.ZoneAt(maxX)
                 : (levelIndex == 2 ? LevelTwo.ZoneAt(maxX) : LevelOne.ZoneAt(maxX));
+
+            if (parallax != null)
+            {
+                parallax.SetZone(world.ZoneName);
+            }
 
             RenderWorld(paused);
 
@@ -493,13 +595,124 @@ namespace M0.Game
                 return;
             }
 
+            int axis = InputRouter.MenuAxisPressed();
+            if (axis != 0)
+            {
+                MenuMove(axis);
+            }
+
+            if (InputRouter.BackKeyPressed())
+            {
+                MenuBack();
+                return;
+            }
+
             if (InputRouter.ConfirmKeyPressed())
             {
-                StartLevel(1);
+                MenuConfirm();
             }
         }
 
-        void StepSimulation()
+        // ---- boot menu ------------------------------------------------------
+
+        public void MenuMove(int delta)
+        {
+            int count = menuPage == 0 ? 5 : 3;
+            menuIndex = (menuIndex + delta + count) % count;
+        }
+
+        public void MenuSelect(int index)
+        {
+            menuIndex = Mathf.Clamp(index, 0, menuPage == 0 ? 4 : 2);
+            MenuConfirm();
+        }
+
+        public void MenuConfirm()
+        {
+            if (menuPage == 1)
+            {
+                int level = menuIndex + 1;
+                if (ProgressStore.IsUnlocked(level))
+                {
+                    StartLevel(level);
+                }
+
+                return;
+            }
+
+            switch (menuIndex)
+            {
+                case 1:
+                    StartLevel(ContinueLevel);
+                    break;
+                case 2:
+                    menuPage = 1;
+                    menuIndex = Mathf.Clamp(ContinueLevel - 1, 0, 2);
+                    break;
+                case 3:
+                    if (settings != null)
+                    {
+                        settings.OpenPanel();
+                    }
+
+                    break;
+                case 4:
+                    MenuQuit();
+                    break;
+                default:
+                    StartLevel(1);
+                    break;
+            }
+        }
+
+        public void MenuSelectStage(int level)
+        {
+            if (!ProgressStore.IsUnlocked(level))
+            {
+                return;
+            }
+
+            StartLevel(level);
+        }
+
+        public void MenuBack()
+        {
+            if (settings != null && settings.Open)
+            {
+                settings.Close();
+                return;
+            }
+
+            if (menuPage == 1)
+            {
+                menuPage = 0;
+                menuIndex = 2;
+            }
+        }
+
+        public void MenuQuit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        public void RestartStage()
+        {
+            int level = levelIndex;
+            if (pauseMenu != null)
+            {
+                pauseMenu.SetPaused(false);
+            }
+
+            state = GameState.Menu;
+            StartLevel(level);
+        }
+
+        /// <summary>Global debug keys, valid in every state (M12).</summary>
+        void DebugKeys()
         {
             if (InputRouter.HelpKeyPressed() && hud != null)
             {
@@ -514,14 +727,19 @@ namespace M0.Game
                           + "  missing: " + ArtLibrary.MissingFrames);
             }
 
-            if (InputRouter.HurtTestKeyPressed())
+            bool playing = state == GameState.Playing && world != null
+                           && (pauseMenu == null || !pauseMenu.Paused);
+            if (playing && InputRouter.HurtTestKeyPressed())
             {
                 for (int i = 0; i < players.Count; i++)
                 {
                     world.HurtPlayer(players[i], 8f);
                 }
             }
+        }
 
+        void StepSimulation()
+        {
             TryJoin();
 
             for (int i = 0; i < routers.Count; i++)
@@ -606,9 +824,7 @@ namespace M0.Game
                 SimEnemy enemy = world.Enemies[i];
                 if (!enemyViews.ContainsKey(enemy))
                 {
-                    GameObject go = new GameObject("Enemy_" + enemy.Kind);
-                    go.transform.SetParent(transform, false);
-                    EnemyView view = go.AddComponent<EnemyView>();
+                    EnemyView view = TakeEnemyView(enemy.ArtId);
                     view.Bind(enemy);
                     enemyViews.Add(enemy, view);
                 }
@@ -642,11 +858,58 @@ namespace M0.Game
             {
                 EnemyView view = enemyViews[stale[i]];
                 enemyViews.Remove(stale[i]);
-                if (view != null)
+                ReleaseEnemyView(view);
+            }
+        }
+
+        /// <summary>
+        /// Enemy view pool (M12 GC audit). Waves spawn and kill enemies continuously, and building
+        /// the rig means a GameObject plus a dozen sprite quads; recycling the whole view per art id
+        /// keeps spawn spikes out of the combat frame.
+        /// </summary>
+        EnemyView TakeEnemyView(string artId)
+        {
+            Stack<EnemyView> pool;
+            if (enemyPool.TryGetValue(artId, out pool))
+            {
+                while (pool.Count > 0)
                 {
-                    Destroy(view.gameObject);
+                    EnemyView pooled = pool.Pop();
+                    if (pooled != null)
+                    {
+                        return pooled;
+                    }
                 }
             }
+
+            GameObject go = new GameObject("Enemy_" + artId);
+            go.transform.SetParent(transform, false);
+            return go.AddComponent<EnemyView>();
+        }
+
+        void ReleaseEnemyView(EnemyView view)
+        {
+            if (view == null)
+            {
+                return;
+            }
+
+            string artId = view.ArtId;
+            view.Unbind();
+            if (string.IsNullOrEmpty(artId))
+            {
+                Destroy(view.gameObject);
+                return;
+            }
+
+            Stack<EnemyView> pool;
+            if (!enemyPool.TryGetValue(artId, out pool))
+            {
+                pool = new Stack<EnemyView>();
+                enemyPool[artId] = pool;
+            }
+
+            pool.Push(view);
         }
 
         void LateUpdate()

@@ -46,16 +46,69 @@ namespace M0.Game
         string action = "idle";
         float animTime;
         bool spriteMode;
+        string builtArt = "";
+
+        /// <summary>Art id the rig was built for; GameRoot pools views per art id (M12).</summary>
+        public string ArtId
+        {
+            get { return builtArt; }
+        }
 
         public void Bind(SimEnemy enemy)
         {
             model = enemy;
             transform.position = new Vector3(enemy.Pos.x, enemy.Pos.y, 0f);
-            BuildSprites();
-            BuildQuads();
-            BuildHealthBar();
-            BuildWeakSpot();
-            BuildKindAccents();
+
+            // A pooled view for the same art id keeps its rig: every child size is derived from
+            // ArtId, so only the model reference and the animation state need to reset.
+            if (builtArt != enemy.ArtId)
+            {
+                ClearRig();
+                BuildSprites();
+                BuildQuads();
+                BuildHealthBar();
+                BuildWeakSpot();
+                BuildKindAccents();
+                builtArt = enemy.ArtId;
+            }
+
+            action = "";
+            animTime = 0f;
+            spriteMode = false;
+            gameObject.SetActive(true);
+        }
+
+        /// <summary>Back to the pool: hide the view and drop the model, keep the built rig.</summary>
+        public void Unbind()
+        {
+            model = null;
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Drops the rig when this view has to serve a different art id.</summary>
+        void ClearRig()
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(transform.GetChild(i).gameObject);
+            }
+
+            spriteRoot = null;
+            frame = null;
+            quadRoot = null;
+            body = null;
+            bodyInk = null;
+            head = null;
+            headInk = null;
+            hpBack = null;
+            hpFill = null;
+            weakSpot = null;
+            eliteSash = null;
+            heavyPlate = null;
+            heavyBelt = null;
+            core = null;
+            gunL = null;
+            gunR = null;
         }
 
         void BuildSprites()

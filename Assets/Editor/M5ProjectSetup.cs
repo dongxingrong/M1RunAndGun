@@ -65,6 +65,26 @@ namespace M0.EditorTools
             EnsureScene(true);
         }
 
+        /// <summary>
+        /// Build entry point (M10): creates the boot scene when it is missing, saves whatever the
+        /// user had open first, then makes sure the scene is in the build list.
+        /// </summary>
+        public static bool EnsureBootScene()
+        {
+            if (!File.Exists(ScenePath))
+            {
+                if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                {
+                    return false;
+                }
+
+                EnsureScene(true);
+            }
+
+            EnsureBuildSettings();
+            return File.Exists(ScenePath);
+        }
+
         static void EnsureScene(bool openAfter)
         {
             if (!File.Exists(ScenePath))
@@ -96,6 +116,12 @@ namespace M0.EditorTools
             }
         }
 
+        /// <summary>
+        /// Boot scene first and enabled (M12). The old version returned as soon as the path was
+        /// anywhere in the list, so a project that had it at index 2, disabled, or twice kept a
+        /// wrong scene order. The rebuilt list always starts with the boot scene and drops
+        /// duplicates, which is exactly what M10 > Validate Build Settings checks.
+        /// </summary>
         static void EnsureBuildSettings()
         {
             if (!File.Exists(ScenePath))
@@ -103,17 +129,53 @@ namespace M0.EditorTools
                 return;
             }
 
-            List<EditorBuildSettingsScene> scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            for (int i = 0; i < scenes.Count; i++)
+            List<EditorBuildSettingsScene> scenes = new List<EditorBuildSettingsScene>();
+            scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+
+            EditorBuildSettingsScene[] current = EditorBuildSettings.scenes;
+            for (int i = 0; i < current.Length; i++)
             {
-                if (scenes[i].path == ScenePath)
+                if (current[i].path == ScenePath)
+                {
+                    continue;
+                }
+
+                bool duplicate = false;
+                for (int k = 0; k < scenes.Count; k++)
+                {
+                    if (scenes[k].path == current[i].path)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (!duplicate)
+                {
+                    scenes.Add(current[i]);
+                }
+            }
+
+            if (current.Length == scenes.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < scenes.Count; i++)
+                {
+                    if (current[i].path != scenes[i].path || current[i].enabled != scenes[i].enabled)
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+
+                if (same)
                 {
                     return;
                 }
             }
 
-            scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
+            Debug.Log("[M5] Build settings rebuilt: " + scenes.Count + " scene(s), boot scene first.");
         }
 
         /// <summary>Safety net in case the checked in project settings lost the new input backend flag.</summary>

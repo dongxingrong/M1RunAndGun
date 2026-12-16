@@ -26,6 +26,10 @@ namespace M0.Game
         Sprite disc;
         Sprite splat;
         Sprite pool;
+        Sprite flash;
+        float splatU = 8f;
+        float poolU = 12f;
+        float flashU = 1f;
 
         void EnsurePools()
         {
@@ -35,8 +39,17 @@ namespace M0.Game
             }
 
             disc = ArtDraw.Disc();
-            splat = ArtDraw.Splat();
-            pool = ArtDraw.Pool();
+
+            // Final blood cells win; every stage keeps its procedural painter as the fallback.
+            Sprite finalSplat = ArtLibrary.Vfx("vfx_blood_splat_00");
+            Sprite finalPool = ArtLibrary.Vfx("vfx_blood_pool_00");
+            Sprite finalFlash = ArtLibrary.Vfx("vfx_blood_flash_00");
+            splat = finalSplat != null ? finalSplat : ArtDraw.Splat();
+            pool = finalPool != null ? finalPool : ArtDraw.Pool();
+            flash = finalFlash != null ? finalFlash : disc;
+            splatU = finalSplat != null ? ArtLibrary.VfxSplatU : 8f;
+            poolU = finalPool != null ? ArtLibrary.VfxPoolU : 12f;
+            flashU = finalFlash != null ? ArtLibrary.VfxFlashU : 1f;
 
             inkDrops = new SpriteRenderer[MaxDrops];
             bloodDrops = new SpriteRenderer[MaxDrops];
@@ -55,7 +68,7 @@ namespace M0.Game
             flashes = new SpriteRenderer[MaxFlashes];
             for (int i = 0; i < MaxFlashes; i++)
             {
-                flashes[i] = NewRenderer("HitFlash", disc, ArtSpec.WhiteHot, FlashOrder);
+                flashes[i] = NewRenderer("HitFlash", flash, ArtSpec.WhiteHot, FlashOrder);
             }
         }
 
@@ -69,6 +82,35 @@ namespace M0.Game
             sr.sortingOrder = order;
             go.SetActive(false);
             return sr;
+        }
+
+        void OnEnable()
+        {
+            ArtLibrary.QualityChanged += Rebuild;
+        }
+
+        void OnDisable()
+        {
+            ArtLibrary.QualityChanged -= Rebuild;
+        }
+
+        /// <summary>F3 tier switch: drop the cached cells so the next frame re-picks final or procedural.</summary>
+        void Rebuild()
+        {
+            if (inkDrops == null)
+            {
+                return;
+            }
+
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(transform.GetChild(i).gameObject);
+            }
+
+            inkDrops = null;
+            bloodDrops = null;
+            marks = null;
+            flashes = null;
         }
 
         /// <summary>Clears every decal and drop, used when a new stage is built.</summary>
@@ -144,12 +186,12 @@ namespace M0.Game
                 if (mark.IsPool)
                 {
                     marks[i].sprite = pool;
-                    scale = mark.Size / 12f * BloodSystem.PoolScale(mark);
+                    scale = mark.Size / poolU * BloodSystem.PoolScale(mark);
                 }
                 else
                 {
                     marks[i].sprite = splat;
-                    scale = mark.Size / 8f;
+                    scale = mark.Size / splatU;
                 }
 
                 marks[i].transform.position = new Vector3(mark.Pos.x, mark.Pos.y + 0.5f, 0f);
@@ -166,12 +208,13 @@ namespace M0.Game
                     continue;
                 }
 
-                HitFlash flash = blood.Flashes[i];
-                float t = Mathf.Clamp01(flash.Life / FxConst.HitFlashLife);
+                HitFlash hit = blood.Flashes[i];
+                float t = Mathf.Clamp01(hit.Life / FxConst.HitFlashLife);
                 float radius = FxConst.HitFlashRadius * (1.15f - 0.15f * t);
-                flashes[i].transform.position = new Vector3(flash.Pos.x, flash.Pos.y, 0f);
-                flashes[i].transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
-                Color color = ArtSpec.WhiteHot;
+                flashes[i].transform.position = new Vector3(hit.Pos.x, hit.Pos.y, 0f);
+                float d = radius * 2f / flashU;
+                flashes[i].transform.localScale = new Vector3(d, d, 1f);
+                Color color = flashU > 1f ? Color.white : ArtSpec.WhiteHot;
                 color.a = 0.55f + 0.45f * t;
                 flashes[i].color = color;
             }

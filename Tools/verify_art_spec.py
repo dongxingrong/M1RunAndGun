@@ -17,6 +17,7 @@ Usage: python3 Tools/verify_art_spec.py [--strict]
 Exit code 0 = all checks pass.
 """
 
+import json
 import math
 import os
 import struct
@@ -54,21 +55,38 @@ for _k, _v in PALETTE.items():
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 CHAR_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Char")
 VFX_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "VFX")
+WEAPON_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Weapon")
 PH_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "PH")
+ENV_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Env")
+COVER_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Cover")
+
+# M8: mirrors Tools/gen_env_cover_art.py and ArtDraw.BackdropZone
+ENV_ZONES = ["alley", "street", "bar", "plaza", "docks", "warehouse", "loading",
+             "paramount", "backstage", "hqtop"]
+ENV_LAYERS = ["sky", "far", "mid", "play", "fore", "fx"]
+COVER_CANVAS = {"wood": (240, 160), "metal": (216, 184),
+                "masonry": (256, 224), "explosive": (104, 144)}
+COVER_STATES = ["intact", "broken", "ruined", "debris"]
 
 # mirrors Assets/Scripts/Art/ArtLibrary.cs
 CLIPS = {
     "player": [("idle", 8), ("walk", 8), ("run", 8), ("fire", 3), ("reload", 4),
-               ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)],
+               ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)]
+              + [("fire_d%d" % d, 3) for d in range(8)],
     "boss": [("idle", 6), ("walk", 6), ("fire", 4), ("hurt", 2), ("death", 8), ("roar", 4)],
     "puppet": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
+    "spy": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
     "ija": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
+    "ijaspy": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
     "dog": [("idle", 4), ("run", 8), ("hurt", 2), ("death", 4), ("jump", 2)],
 }
 
-CANVAS = {"player": (320, 320), "puppet": (320, 320), "ija": (320, 320),
-          "boss": (448, 448), "dog": (320, 192)}
-HEIGHT_U = {"player": 64.0, "puppet": 56.0, "ija": 58.0, "boss": 96.0, "dog": 26.0}
+CANVAS = {"player": (320, 320), "puppet": (320, 320), "spy": (320, 320), "ija": (320, 320),
+          "ijaspy": (320, 320), "boss": (448, 448), "dog": (320, 192)}
+HEIGHT_U = {"player": 64.0, "puppet": 56.0, "spy": 56.0, "ija": 58.0, "ijaspy": 58.0,
+            "boss": 96.0, "dog": 26.0}
+
+WEAPONS = ["weapon_mauser", "weapon_mp18", "weapon_arisa", "weapon_molotov"]
 
 VFX_FRAMES = (["vfx_blood_flash_00", "vfx_blood_splat_00", "vfx_blood_pool_00"]
               + ["vfx_muzzle_%02d" % i for i in range(3)]
@@ -277,6 +295,280 @@ def check_vfx(path):
     return problems
 
 
+def check_weapon(path):
+    """128 x 64 attachment: binary alpha, palette only, ink contour closed, nothing clipped."""
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (128, 64):
+        problems.append("canvas %dx%d != 128x64" % (w, h))
+        return problems, None
+    bad = set()
+    xs = []
+    ys = []
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            if px[i + 3] != 255:
+                problems.append("semi transparent pixel")
+                return problems, None
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+            xs.append(x)
+            ys.append(y)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    if not xs:
+        problems.append("empty weapon")
+        return problems, None
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    if x0 <= 0 or y0 <= 0 or x1 >= w - 1 or y1 >= h - 1:
+        problems.append("ink contour touches the canvas edge (x %d..%d, y %d..%d)" % (x0, x1, y0, y1))
+    open_edges = 0
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                inside = 0 <= nx < w and 0 <= ny < h
+                if inside and px[(ny * w + nx) * 4 + 3]:
+                    continue
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    open_edges += 1
+                break
+    if open_edges:
+        problems.append("%d silhouette boundary pixels are not ink" % open_edges)
+    return problems, (x0, y0, x1, y1)
+
+
+def check_env(path, layer):
+    """640 x 360 background layer: palette only, transparent sky area, ground-aligned."""
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (640, 360):
+        problems.append("canvas %dx%d != 640x360" % (w, h))
+        return problems
+    bad = set()
+    opaque = 0
+    transparent = 0
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                transparent += 1
+                continue
+            opaque += 1
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    if opaque < 100 and layer != "far":
+        problems.append("almost empty layer (%d opaque px)" % opaque)
+    if layer == "sky":
+        if transparent:
+            problems.append("sky layer has %d transparent pixels" % transparent)
+    elif layer == "play":
+        for y in range(318, 360):
+            for x in range(w):
+                if px[(y * w + x) * 4 + 3]:
+                    problems.append("play layer paints below the ground line (y %d)" % y)
+                    return problems
+    elif transparent == 0:
+        problems.append("%s layer is fully opaque (no parallax gap)" % layer)
+    return problems
+
+
+def check_cover(path, w_exp, h_exp):
+    """PPU 4 cover silhouette: palette only, hard alpha, closed contour above the ground row."""
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems
+    bad = set()
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            a = px[i + 3]
+            if a == 0:
+                continue
+            if a != 255:
+                problems.append("semi transparent pixel at %d,%d" % (x, y))
+                return problems
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    open_edges = 0
+    for y in range(h - 1):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                inside = 0 <= nx < w and 0 <= ny < h
+                if inside and px[(ny * w + nx) * 4 + 3]:
+                    continue
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    open_edges += 1
+                break
+    if open_edges:
+        problems.append("%d silhouette boundary pixels are not ink" % open_edges)
+    return problems
+
+
+# M9: mirrors Tools/gen_ui_art.py and Art/UI runtime skin.
+UI_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "UI")
+UI_CANVAS = {
+    "ui_panel_paper": (96, 96), "ui_panel_ink": (96, 96),
+    "ui_btn_idle": (96, 48), "ui_btn_hover": (96, 48), "ui_btn_active": (96, 48),
+    "ui_btn_locked": (96, 48), "ui_slot_frame": (48, 24), "ui_slot_active": (48, 24),
+    "ui_bar_frame": (64, 16), "ui_bar_fill_hp": (32, 12), "ui_bar_fill_gold": (32, 12),
+    "ui_bar_fill_jade": (32, 12), "ui_boss_frame": (160, 40), "ui_stamp_frame": (128, 48),
+    "ui_icon_hp": (32, 32), "ui_icon_ammo": (32, 32), "ui_icon_weapon": (32, 32),
+    "ui_icon_molotov": (32, 32), "ui_icon_boss": (32, 32), "ui_icon_clock": (32, 32),
+    "ui_icon_lock": (32, 32), "ui_icon_check": (32, 32), "ui_icon_pause": (32, 32),
+    "ui_icon_star": (32, 32), "ui_icon_wave": (32, 32), "ui_logo_title": (512, 160),
+    "ui_menu_daycard": (640, 360), "ui_menu_photo": (192, 128),
+}
+UI_BORDER = {
+    "ui_panel_paper": 20, "ui_panel_ink": 20, "ui_btn_idle": 12, "ui_btn_hover": 12,
+    "ui_btn_active": 12, "ui_btn_locked": 12, "ui_slot_frame": 8, "ui_slot_active": 8,
+    "ui_bar_frame": 8, "ui_boss_frame": 20, "ui_stamp_frame": 12,
+}
+UI_FULL_BLEED = ("ui_menu_daycard", "ui_menu_photo", "ui_bar_fill_hp",
+                 "ui_bar_fill_gold", "ui_bar_fill_jade")
+
+# M11 cutscene plates: mirrors Tools/gen_m11_story_art.py and Hud's mission / credits panels.
+STORY_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Story")
+STORY_CANVAS = {
+    "story_stage1_card": (640, 360),
+    "story_stage2_card": (640, 360),
+    "story_ending": (640, 360),
+}
+
+
+def check_story(path, name):
+    """Full-bleed month-card plate: exact canvas, binary alpha, palette only, enough shades."""
+    problems = []
+    w, h, px = read_png(path)
+    w_exp, h_exp = STORY_CANVAS[name]
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems
+
+    colours = set()
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            a = px[i + 3]
+            if a != 255:
+                problems.append("pixel %d,%d alpha %d (plates must be opaque)" % (x, y, a))
+                return problems
+            c = (px[i], px[i + 1], px[i + 2])
+            colours.add(c)
+            if c not in PALETTE_NAMES:
+                problems.append("off-palette pixel %s at %d,%d" % (c, x, y))
+                return problems
+
+    if len(colours) < 8:
+        problems.append("only %d colours (needs >= 8 for a painted plate)" % len(colours))
+    return problems
+
+
+def check_ui(path, name):
+    """One UI skin asset: canvas, hard alpha, palette only, 9-slice and coverage rules."""
+    problems = []
+    w, h, px = read_png(path)
+    w_exp, h_exp = UI_CANVAS[name]
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems
+
+    colours = set()
+    opaque = 0
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            a = px[i + 3]
+            if a == 0:
+                continue
+            if a != 255:
+                problems.append("semi transparent pixel at %d,%d" % (x, y))
+                return problems
+            opaque += 1
+            c = (px[i], px[i + 1], px[i + 2])
+            colours.add(c)
+            if c not in PALETTE_NAMES:
+                problems.append("off-palette pixel %s at %d,%d" % (c, x, y))
+                return problems
+
+    if name in UI_FULL_BLEED:
+        if opaque != w * h:
+            problems.append("%d transparent pixels (must be full bleed)" % (w * h - opaque))
+        need = 3 if name.startswith("ui_bar_fill") else 5
+        if len(colours) < need:
+            problems.append("only %d colours (needs >= %d)" % (len(colours), need))
+        return problems
+
+    # 9-slice panels and buttons: opaque, closed ink ring, decorated corners
+    if name in UI_BORDER:
+        open_centre = name == "ui_stamp_frame"
+        if not open_centre and opaque != w * h:
+            problems.append("%d transparent pixels in a 9-slice plate" % (w * h - opaque))
+        ring = 0
+        for x in range(w):
+            for y in (0, h - 1):
+                i = (y * w + x) * 4
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    ring += 1
+        for y in range(h):
+            for x in (0, w - 1):
+                i = (y * w + x) * 4
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    ring += 1
+        if ring:
+            problems.append("%d border-ring pixels are not ink" % ring)
+        b = UI_BORDER[name]
+        if b * 2 > min(w, h):
+            problems.append("border %d does not fit the %dx%d canvas" % (b, w, h))
+        if name == "ui_stamp_frame":
+            # open centre so runtime text can sit inside the stamp
+            for (x, y) in ((w // 2, h // 2), (w // 2 - 8, h // 2), (w // 2 + 8, h // 2)):
+                i = (y * w + x) * 4
+                if px[i + 3]:
+                    problems.append("stamp centre %d,%d is not transparent" % (x, y))
+                    break
+        return problems
+
+    # icons and the logo: transparent field, content inside a 2 px margin, ink contour present
+    ink = sum(1 for y in range(h) for x in range(w)
+              if px[(y * w + x) * 4 + 3]
+              and (px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]) == INK)
+    if opaque == 0:
+        problems.append("empty asset")
+        return problems
+    if ink < 8:
+        problems.append("no ink contour (%d ink pixels)" % ink)
+    xs = [x for y in range(h) for x in range(w) if px[(y * w + x) * 4 + 3]]
+    ys = [y for y in range(h) for x in range(w) if px[(y * w + x) * 4 + 3]]
+    if min(xs) < 1 or min(ys) < 1 or max(xs) > w - 2 or max(ys) > h - 2:
+        problems.append("content touches the canvas edge (%d..%d, %d..%d)"
+                        % (min(xs), max(xs), min(ys), max(ys)))
+    if name == "ui_logo_title" and len(colours) < 3:
+        problems.append("logo needs paper + ink + accent, got %d colours" % len(colours))
+    if name.startswith("ui_icon_") and opaque < 60:
+        problems.append("icon too sparse (%d opaque pixels)" % opaque)
+    return problems
+
+
 def main(argv):
     strict = "--strict" in argv
     failures = 0
@@ -347,7 +639,16 @@ def main(argv):
             failures += 1
             print("%-22s FAIL %s" % (name, "; ".join(problems)))
         else:
-            print("%-22s ok" % name)
+            w, h, px = read_png(path)
+            xs = []
+            ys = []
+            for y in range(h):
+                for x in range(w):
+                    if px[(y * w + x) * 4 + 3]:
+                        xs.append(x)
+                        ys.append(y)
+            span = max(max(xs) - min(xs) + 1, max(ys) - min(ys) + 1) / PPU
+            print("%-22s ok  content %.1f u" % (name, span))
     atlas = os.path.join(VFX_DIR, "vfx_atlas_00.png")
     if os.path.exists(atlas):
         w, h, _ = read_png(atlas)
@@ -366,6 +667,22 @@ def main(argv):
         checked += 1
 
     print("")
+    print("== weapon attachments ==")
+    for name in WEAPONS:
+        path = os.path.join(WEAPON_DIR, name + ".png")
+        if not os.path.exists(path):
+            print("%-16s MISSING" % name)
+            failures += 1
+            continue
+        checked += 1
+        problems, bbox = check_weapon(path)
+        if problems:
+            failures += 1
+            print("%-16s FAIL %s" % (name, "; ".join(problems)))
+        else:
+            print("%-16s ok  content x %d..%d  y %d..%d" % (name, bbox[0], bbox[2], bbox[1], bbox[3]))
+
+    print("")
     print("== placeholder parity (same canvas, same pivot, same names) ==")
     pairs = 0
     for unit, table in CLIPS.items():
@@ -381,7 +698,125 @@ def main(argv):
                     failures += 1
                     print("%-26s size mismatch PH %dx%d vs final %dx%d" % (name, pw, phh, fw, fh))
                 pairs += 1
+    for name in WEAPONS:
+        ph = os.path.join(PH_DIR, "PH_" + name + ".png")
+        if not os.path.exists(ph):
+            continue
+        pw, phh, _ = read_png(ph)
+        fw, fh, _ = read_png(os.path.join(WEAPON_DIR, name + ".png"))
+        if (pw, phh) != (fw, fh):
+            failures += 1
+            print("%-26s size mismatch PH %dx%d vs final %dx%d" % (name, pw, phh, fw, fh))
+        pairs += 1
     print("%d name/size pairs identical to PH" % pairs)
+
+    print("")
+    print("== environment layers (M8) ==")
+    env_count = 0
+    for zone in ENV_ZONES:
+        for layer in ENV_LAYERS:
+            name = "env_%s_%s_a" % (zone, layer)
+            path = os.path.join(ENV_DIR, name + ".png")
+            if not os.path.exists(path):
+                print("%-24s MISSING" % name)
+                failures += 1
+                continue
+            checked += 1
+            env_count += 1
+            problems = check_env(path, layer)
+            if problems:
+                failures += 1
+                print("%-24s FAIL %s" % (name, "; ".join(problems)))
+    print("%d env layers ok (expected %d)" % (env_count, len(ENV_ZONES) * len(ENV_LAYERS)))
+
+    print("")
+    print("== cover set (M8) ==")
+    cover_count = 0
+    for kind, (cw, ch) in COVER_CANVAS.items():
+        for state in COVER_STATES:
+            name = "cover_%s_%s" % (kind, state)
+            path = os.path.join(COVER_DIR, name + ".png")
+            if not os.path.exists(path):
+                print("%-24s MISSING" % name)
+                failures += 1
+                continue
+            checked += 1
+            cover_count += 1
+            problems = check_cover(path, cw, ch)
+            if problems:
+                failures += 1
+                print("%-24s FAIL %s" % (name, "; ".join(problems)))
+    print("%d cover sprites ok (expected 16)" % cover_count)
+
+    print("")
+    print("== cover atlas (M8) ==")
+    for kind in COVER_CANVAS:
+        page = os.path.join(COVER_DIR, "cover_atlas_%s.png" % kind)
+        manifest = os.path.join(COVER_DIR, "cover_atlas_%s.json" % kind)
+        if not os.path.exists(page) or not os.path.exists(manifest):
+            failures += 1
+            print("%-24s MISSING page or manifest" % kind)
+            continue
+        checked += 2
+        w, h, px = read_png(page)
+        ok = (w, h) == (512, 512)
+        bad = 0
+        for y in range(h):
+            for x in range(w):
+                i = (y * w + x) * 4
+                if not px[i + 3]:
+                    continue
+                if px[i + 3] != 255 or (px[i], px[i + 1], px[i + 2]) not in PALETTE_NAMES:
+                    bad += 1
+        data = json.load(open(manifest))
+        cells = data.get("cells", [])
+        if not ok:
+            failures += 1
+            print("%-24s FAIL page %dx%d" % (kind, w, h))
+        elif bad:
+            failures += 1
+            print("%-24s FAIL %d atlas pixels off palette / semi alpha" % (kind, bad))
+        elif len(cells) != 4:
+            failures += 1
+            print("%-24s FAIL manifest has %d cells" % (kind, len(cells)))
+        else:
+            print("%-24s ok 512x512, 4 cells" % kind)
+
+    print("")
+    print("== UI skin and brand art (M9) ==")
+    ui_count = 0
+    for name in sorted(UI_CANVAS):
+        path = os.path.join(UI_DIR, name + ".png")
+        if not os.path.exists(path):
+            failures += 1
+            print("%-22s MISSING" % name)
+            continue
+        checked += 1
+        ui_count += 1
+        problems = check_ui(path, name)
+        if problems:
+            failures += 1
+            print("%-22s FAIL %s" % (name, "; ".join(problems)))
+    print("%d UI assets ok (expected %d)" % (ui_count, len(UI_CANVAS)))
+
+    print("")
+    print("== cutscene plates (M11) ==")
+    story_count = 0
+    for name in sorted(STORY_CANVAS):
+        path = os.path.join(STORY_DIR, name + ".png")
+        if not os.path.exists(path):
+            failures += 1
+            print("%-22s MISSING" % name)
+            continue
+        checked += 1
+        story_count += 1
+        problems = check_story(path, name)
+        if problems:
+            failures += 1
+            print("%-22s FAIL %s" % (name, "; ".join(problems)))
+        else:
+            print("%-22s ok 640x360 full bleed, palette exact" % name)
+    print("%d cutscene plates ok (expected %d)" % (story_count, len(STORY_CANVAS)))
 
     print("")
     print("%d files checked, %d problem(s)" % (checked, failures))

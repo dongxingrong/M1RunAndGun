@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""M6 P1 final sprite generator (GGC-Art v1.0).
+"""M7 P2 final sprite generator (GGC-Art v1.0).
 
-Replaces the flat placeholder silhouettes with the first batch of production frames:
+Continues the M6 batch with the remaining P2 assets:
 
-  * player   51 frames  char_player_{idle,walk,run,fire,reload,crouch,hurt,death,climb,hang,dash}_nn.png
+  * player   75 frames  idle/walk/run/fire/reload/crouch/hurt/death/climb/hang/dash
+                        + fire_d0..fire_d7 (8 aim directions x 3 recoil frames)
+  * spy      22 frames  (Knifer: dark green trench coat, low flat cap, knife)
+  * ijaspy   22 frames  (EliteGunner: deep green, brass collar tabs, rifle)
   * puppet   22 frames  (stage 1 melee, grey-blue uniform + bat)
   * ija      22 frames  (stage 1 gunner, khaki uniform + rifle)
   * dog      20 frames  320 x 192
   * boss     30 frames  (THE BUTCHER, 448 x 448)
+  * weapon    4 files   128 x 64  mauser / mp18 / arisa / molotov (32 x 16 u)
   * vfx      15 frames  blood 3 / muzzle 3 / spark 3 / explosion 6  (128 px cells)
 
 No PIL / numpy in the build image, so this file carries its own scanline rasteriser:
@@ -43,6 +47,7 @@ PAD = 32               # px bottom padding
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 CHAR_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Char")
 VFX_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "VFX")
+WEAPON_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Weapon")
 
 # ---------------------------------------------------------------- palette
 
@@ -406,10 +411,14 @@ RATIO = {
 UNIT = {
     "player": dict(style="hero", h=64.0, canvas=(320, 320)),
     "puppet": dict(style="grunt", h=56.0, canvas=(320, 320)),
+    "spy": dict(style="grunt", h=56.0, canvas=(320, 320)),
     "ija": dict(style="grunt", h=58.0, canvas=(320, 320)),
+    "ijaspy": dict(style="grunt", h=58.0, canvas=(320, 320)),
     "boss": dict(style="boss", h=96.0, canvas=(448, 448)),
     "dog": dict(style="dog", h=26.0, canvas=(320, 192)),
 }
+
+HAT_TOP = {"player": 63.9, "puppet": 55.8, "spy": 55.8, "ija": 57.8, "ijaspy": 57.8, "boss": 93.8}
 
 for _u in UNIT.values():
     # the ink ring is drawn outside the fill, so the fill is shrunk by one ring per side
@@ -421,8 +430,7 @@ def dims(unit):
     h = spec["h"]
     d = {k: v * h for k, v in RATIO[spec["style"]].items()}
     d["h"] = h
-    d["hat_top"] = {"player": 63.9, "puppet": 55.8, "ija": 57.8, "boss": 93.8}[
-        "player" if unit == "player" else ("boss" if unit == "boss" else ("ija" if unit == "ija" else "puppet"))]
+    d["hat_top"] = HAT_TOP[unit]
     return d
 
 
@@ -470,6 +478,29 @@ def pose_player(action, i, n):
         p["scarf"] = -6.5 + 1.6 * s
         p["head"] = 1.5
         p["hands"] = [(5.0, 34.6 + 0.8 * s), (4.2, 34.0 + 0.7 * s)]
+    elif action.startswith("fire_d"):
+        # 8-direction fire torso: the arms re-grip around the engine's hand_r pivot (4, 34) and
+        # point the two-handed hold along the aim vector. Directions with a negative x are built
+        # mirrored through tf_for so the head, coat and scarf all face the shot.
+        ang = math.radians(int(action[6:]) * 45.0)
+        ax = math.cos(ang)
+        ay = math.sin(ang)
+        if ax < 0.0:
+            ax = -ax
+            p["mirror"] = True
+        recoil = (0.4, 2.2, 0.9)[min(i, 2)]
+        gx = 4.0
+        gy = 34.4
+        # support hand reaches along the barrel, trigger hand stays on the grip; vertical aims
+        # pull the hold together (the shoulders cannot reach far forward at chest height)
+        reach = 6.4 if abs(ay) < 0.70 else 3.4
+        p["hands"] = [(gx + ax * (reach - 0.5 * recoil), gy + ay * (reach - 0.5 * recoil)),
+                      (gx + ax * 0.8, gy + ay * 0.8)]
+        p["lean"] = -6.0 * ay - 1.2 - 2.6 * recoil
+        p["bob"] = -0.25 * recoil
+        p["head"] = -2.5 * ay - 1.2 * recoil
+        p["scarf"] = -2.0 - 2.5 * recoil
+        p["feet"] = [(-4.0, 2.6), (3.1, 2.6)]
     elif action == "fire":
         recoil = (0.4, 2.2, 0.9)[min(i, 2)]
         p["lean"] = -1.2 - 2.6 * recoil
@@ -542,8 +573,7 @@ def pose_player(action, i, n):
     return p
 
 
-def pose_grunt(action, i, n, gunner):
-    unit = "ija" if gunner else "puppet"
+def pose_grunt(unit, action, i, n):
     p = base_pose(unit)
     h = dims(unit)["h"]
     ph = 2.0 * math.pi * i / max(1, n)
@@ -576,7 +606,7 @@ def pose_grunt(action, i, n, gunner):
         p["feet"] = [(-0.115 * h, 0.040 * h), (0.12 * h, 0.040 * h)]
     elif action == "death":
         fall = (0.12, 0.34, 0.58, 0.78, 1.0)[min(i, 4)]
-        hh = dims("ija" if gunner else "puppet")["h"]
+        hh = dims(unit)["h"]
         p["wf"] = -85.0 * fall
         p["wf_off"] = (-0.05 * hh * fall, -0.29 * hh * fall)
         p["wf_pivot"] = (0.0, 0.45 * hh * fall)
@@ -662,6 +692,16 @@ STYLE = {
                 accent_lt=C["blood_lt"], boot=C["ink2"], glove=C["ink2"],
                 metal=C["iron"], trim=C["brass"], gun=True, bat=False,
                 helmet="steel", coat=False),
+    "spy": dict(base=C["spy_base"], lt=C["spy_lt"], dk=C["spy_dk"], hat=C["spy_dk"],
+                hat_lt=C["spy_lt"], band=C["brass"], accent=C["brass"],
+                accent_lt=C["paper2"], boot=C["ink2"], glove=C["ink2"],
+                metal=C["iron"], trim=C["brass"], gun=False, bat=False, knife=True,
+                helmet="cap", coat=True),
+    "ijaspy": dict(base=C["ijaspy_base"], lt=C["ijaspy_lt"], dk=C["ijaspy_dk"], hat=C["ijaspy_dk"],
+                   hat_lt=C["ijaspy_lt"], band=C["brass"], accent=C["brass"],
+                   accent_lt=C["paper2"], boot=C["ink2"], glove=C["ink2"],
+                   metal=C["iron"], trim=C["brass"], gun=True, bat=False, knife=False,
+                   helmet="cap", coat=True),
     "boss": dict(base=C["boss_base"], lt=C["boss_lt"], dk=C["boss_dk"], hat=C["ink2"],
                  hat_lt=C["ink"], band=C["brass"], accent=C["blood"],
                  accent_lt=C["blood_lt"], boot=C["ink2"], glove=C["skin_dk"],
@@ -673,21 +713,27 @@ STYLE = {
 def tf_for(p):
     deg = p["wf"]
     ox, oy = p["wf_off"]
-    if not deg and ox == 0.0 and oy == 0.0:
-        return None
-    if not deg:
-        return lambda x, y: (x + ox, y + oy)
-    a = math.radians(deg)
-    c = math.cos(a)
-    s = math.sin(a)
-    pvx, pvy = p.get("wf_pivot", (0.0, 0.0))
+    base = None
+    if deg or ox != 0.0 or oy != 0.0:
+        if not deg:
+            base = lambda x, y: (x + ox, y + oy)
+        else:
+            a = math.radians(deg)
+            c = math.cos(a)
+            s = math.sin(a)
+            pvx, pvy = p.get("wf_pivot", (0.0, 0.0))
 
-    def f(x, y):
-        dx = x - pvx
-        dy = y - pvy
-        return (dx * c - dy * s + pvx + ox, dx * s + dy * c + pvy + oy)
+            def base(x, y):
+                dx = x - pvx
+                dy = y - pvy
+                return (dx * c - dy * s + pvx + ox, dx * s + dy * c + pvy + oy)
 
-    return f
+    if p.get("mirror"):
+        # aim directions that point left are drawn as a mirrored right-hand pose
+        if base is None:
+            return lambda x, y: (-x, y)
+        return lambda x, y: (-base(x, y)[0], base(x, y)[1])
+    return base
 
 
 SEAM = 0.50   # u, structure line half width (1.0 u total)
@@ -738,7 +784,7 @@ def build_human(unit, action, i, n):
     elif unit == "boss":
         p = pose_boss(action, i, n)
     else:
-        p = pose_grunt(action, i, n, unit == "ija")
+        p = pose_grunt(unit, action, i, n)
 
     e = Emit(tf_for(p))
     h = cfg["h"]
@@ -843,6 +889,12 @@ def build_human(unit, action, i, n):
         e.ell(neck_pt[0] + 0.010 * h, neck_pt[1] + 0.006 * h, 0.019 * h, 0.015 * h, st["accent_lt"])
     else:
         e.ell(neck_pt[0], neck_pt[1] + 0.010 * h, torso_r * 0.70, 0.020 * h, st["dk"])
+        if unit == "ijaspy":
+            # brass collar tabs are the only warm accent that separates ijaspy from ija (spec 1.5)
+            e.cap(neck_pt[0] - torso_r * 0.58, neck_pt[1] + 0.014 * h,
+                  neck_pt[0] - torso_r * 0.22, neck_pt[1] + 0.004 * h, 0.012 * h, st["trim"])
+            e.cap(neck_pt[0] + torso_r * 0.22, neck_pt[1] + 0.004 * h,
+                  neck_pt[0] + torso_r * 0.58, neck_pt[1] + 0.014 * h, 0.012 * h, st["trim"])
 
     # ---- head
     hcx, hcy = hp(0.0, cfg["head_cy"])
@@ -886,6 +938,14 @@ def build_human(unit, action, i, n):
               head_r * 0.22, st["hat"])
         e.cap(hcx + head_r * 0.10, hcy + head_r * 1.30, hcx + head_r * 0.10, hcy + head_r * 1.72,
               head_r * 0.16, st["hat_lt"])
+    elif helmet == "cap":
+        # low flat cap (鸭舌帽) with a shallow crown so the silhouette still reaches the spec height
+        e.ell(hcx - head_r * 0.08, hcy + head_r * 0.70, head_r * 1.18, head_r * 0.98, st["hat"])
+        e.ell(hcx - head_r * 0.24, hcy + head_r * 0.86, head_r * 0.82, head_r * 0.46, st["hat_lt"])
+        e.cap(hcx + head_r * 0.30, hcy + head_r * 0.44, hcx + head_r * 1.42, hcy + head_r * 0.30,
+              head_r * 0.20, st["hat"])
+        e.cap(hcx - head_r * 0.98, hcy + head_r * 0.34, hcx + head_r * 0.62, hcy + head_r * 0.34,
+              head_r * 0.13, st["band"])
     else:  # homburg
         brim_y = hcy + head_r * 0.52
         e.ell(hcx, brim_y, head_r * 1.62, head_r * 0.34, st["hat"])
@@ -944,6 +1004,19 @@ def build_human(unit, action, i, n):
         e.cap(gx - 0.10 * h, gy - 0.034 * h, gx - 0.09 * h, gy + 0.010 * h, 0.008 * h, st["metal"])
         e.cap(gx - 0.02 * h, gy + 0.010 * h, gx - 0.01 * h, gy + 0.030 * h, 0.007 * h, st["metal"])
         e.ell(gx - 0.14 * h, gy - 0.004 * h, 0.010 * h, 0.010 * h, st["trim"])
+    elif st.get("knife"):
+        # knifer: short blade held point-forward, thrust on the fire clip
+        hx, hy = p["hands"][1]
+        thrust = 1.0 if action == "fire" else 0.0
+        ex = hx + 0.10 * h + 0.10 * h * thrust
+        ey = hy + 0.03 * h - 0.02 * h * thrust
+        e.cap(hx - 0.045 * h, hy - 0.012 * h, ex, ey, 0.022 * h, C["ink"])
+        e.cap(hx - 0.045 * h, hy - 0.012 * h, ex, ey, 0.016 * h, C["wood"])
+        e.ell(hx - 0.050 * h, hy - 0.012 * h, 0.014 * h, 0.014 * h, st["trim"])
+        e.cap(ex, ey, ex + 0.135 * h, ey + 0.022 * h, 0.020 * h, C["ink"])
+        e.cap(ex, ey, ex + 0.135 * h, ey + 0.022 * h, 0.013 * h, st["metal"])
+        e.cap(ex + 0.012 * h, ey + 0.010 * h, ex + 0.120 * h, ey + 0.030 * h,
+              0.004 * h, C["u_lt"], detail=True)
     elif unit == "player":
         e.poly([(hip_r[0] + 0.010 * h, hip_y - 0.010 * h), (hip_r[0] + 0.050 * h, hip_y - 0.020 * h),
                 (hip_r[0] + 0.046 * h, hip_y + 0.030 * h), (hip_r[0] + 0.012 * h, hip_y + 0.026 * h)],
@@ -1121,6 +1194,108 @@ def write_vfx(outdir):
         handle.write(",\n".join(rows))
         handle.write("\n  ]\n}\n")
     return len(cells)
+
+
+# ---------------------------------------------------------------- weapon attachments (128 x 64)
+
+WEAPON_W = 128
+WEAPON_H = 64
+WEAPON_GRIP = (5.0, 4.6)     # design units, from the canvas bottom-left corner
+
+
+def build_weapon(kind):
+    """Guns are authored muzzle-right in a 32 x 16 u canvas; the grip sits at WEAPON_GRIP."""
+    e = Emit()
+    wood = C["wood"]
+    wood_lt = C["wood_lt"]
+    metal = C["iron"]
+    brass = C["brass"]
+
+    if kind == "mauser":
+        # broomhandle pistol: long thin receiver, box magazine in front of the trigger
+        e.cap(4.6, 3.8, 5.2, 5.0, 1.05, wood)
+        e.cap(5.2, 5.2, 12.8, 5.5, 1.20, metal)
+        e.cap(12.6, 5.5, 17.0, 5.6, 0.55, metal)
+        e.poly([(7.6, 4.9), (9.8, 4.9), (10.0, 2.7), (7.9, 2.7)], metal)
+        e.cap(8.4, 6.3, 10.6, 6.4, 0.45, metal)
+        e.cap(9.9, 6.3, 10.7, 7.2, 0.38, brass)
+        e.cap(5.7, 4.0, 7.4, 4.0, 0.22, C["ink"], detail=True)
+        e.cap(16.5, 5.9, 16.5, 6.5, 0.26, metal)
+        e.ell(17.0, 5.6, 0.52, 0.52, metal)
+        e.cap(7.0, 6.1, 10.2, 6.25, 0.14, wood_lt, detail=True)
+    elif kind == "mp18":
+        # Thompson: wooden stock, drum magazine under the receiver, foregrip
+        e.poly([(3.0, 3.4), (5.4, 3.6), (5.4, 6.1), (3.2, 5.9)], wood)
+        e.cap(4.8, 5.4, 16.2, 5.7, 1.30, metal)
+        e.cap(16.0, 5.7, 27.2, 5.9, 0.55, metal)
+        e.cap(17.4, 5.2, 16.9, 3.8, 0.92, wood)
+        e.cap(5.6, 5.0, 5.1, 3.8, 0.98, wood)
+        e.ell(12.4, 4.7, 2.40, 2.00, metal)
+        e.ell(12.4, 4.7, 1.40, 1.15, brass)
+        e.cap(8.8, 6.4, 9.8, 6.4, 0.28, metal)
+        e.cap(19.0, 6.3, 24.0, 6.35, 0.16, C["ink"], detail=True)
+        e.cap(25.6, 5.9, 25.6, 6.6, 0.24, brass)
+        e.ell(27.0, 5.9, 0.50, 0.50, metal)
+    elif kind == "arisa":
+        # pump shotgun: long barrel over a tube magazine, wooden stock and pump
+        e.poly([(3.0, 3.2), (5.3, 3.5), (5.3, 6.1), (3.2, 6.2)], wood)
+        e.cap(5.0, 5.3, 11.6, 5.6, 1.15, metal)
+        e.cap(11.4, 5.8, 28.2, 5.9, 0.58, metal)
+        e.cap(11.8, 4.5, 24.2, 4.6, 0.48, metal)
+        e.cap(15.2, 4.1, 18.2, 4.1, 1.20, wood_lt)
+        e.cap(7.6, 6.3, 9.6, 6.3, 0.38, metal)
+        e.cap(20.0, 6.2, 26.0, 6.3, 0.14, C["ink"], detail=True)
+        e.ell(27.6, 5.9, 0.45, 0.45, brass)
+    else:  # molotov, 32 x 16 u cell with a vertical bottle centred on x = 16
+        e.ell(16.0, 5.3, 3.20, 2.10, C["jade"])
+        e.poly([(13.2, 5.6), (14.6, 7.8), (17.4, 7.8), (18.8, 5.6)], C["jade"])
+        e.cap(16.0, 7.4, 16.0, 10.2, 1.10, C["jade"])
+        e.cap(16.0, 9.9, 16.4, 11.2, 0.70, C["paper2"])
+        e.ell(16.4, 11.6, 0.85, 0.95, C["lamp"])
+        e.ell(16.4, 11.6, 0.38, 0.46, C["white"])
+        e.poly([(13.6, 3.8), (18.4, 3.8), (18.2, 5.6), (13.8, 5.6)], C["paper2"])
+        e.ell(14.9, 5.5, 0.95, 0.80, C["paper2"])
+        e.cap(14.2, 3.6, 14.2, 6.3, 0.28, C["ink"], detail=True)
+        e.cap(17.9, 3.6, 17.9, 6.2, 0.20, C["ink"], detail=True)
+    return e.body, e.detail
+
+
+def render_weapon(kind):
+    w, h = WEAPON_W, WEAPON_H
+    cv = Canvas(w * SS, h * SS)
+    S = PPU * SS
+    grow = OUTLINE * PPU * SS
+    floor = h * SS
+
+    def mp(geom):
+        if geom[0] == "cap":
+            return ("cap", geom[1] * S, floor - geom[2] * S, geom[3] * S, floor - geom[4] * S,
+                    geom[5] * S)
+        if geom[0] == "ell":
+            return ("ell", geom[1] * S, floor - geom[2] * S, geom[3] * S, geom[4] * S, -geom[5])
+        return ("poly", tuple((x * S, floor - y * S) for (x, y) in geom[1]))
+
+    body, detail = build_weapon(kind)
+    for geom, color in body:
+        mapped = mp(geom)
+        if color == C["ink"]:
+            cv.fill(mapped, C["ink"])
+            continue
+        for expanded in expand(mapped, grow):
+            cv.fill(expanded, C["ink"])
+    for geom, color in body:
+        cv.fill(mp(geom), color)
+    for geom, color in detail:
+        cv.fill(mp(geom), color)
+    return downsample(cv, w, h)
+
+
+def write_weapons(outdir):
+    os.makedirs(outdir, exist_ok=True)
+    for kind in ("mauser", "mp18", "arisa", "molotov"):
+        rgba = render_weapon(kind)
+        write_png(os.path.join(outdir, "weapon_%s.png" % kind), WEAPON_W, WEAPON_H, rgba)
+    return 4
 
 
 # ---------------------------------------------------------------- frame render
@@ -1330,13 +1505,15 @@ def build_dog(action, i, n):
 
 
 
-PLAYER = [("idle", 8), ("walk", 8), ("run", 8), ("fire", 3), ("reload", 4),
-          ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)]
+PLAYER = ([("idle", 8), ("walk", 8), ("run", 8), ("fire", 3), ("reload", 4),
+           ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)]
+          + [("fire_d%d" % d, 3) for d in range(8)])
 ENEMY = [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)]
 BOSS = [("idle", 6), ("walk", 6), ("fire", 4), ("hurt", 2), ("death", 8), ("roar", 4)]
 DOG = [("idle", 4), ("run", 8), ("hurt", 2), ("death", 4), ("jump", 2)]
 
-TABLES = {"player": PLAYER, "puppet": ENEMY, "ija": ENEMY, "boss": BOSS, "dog": DOG}
+TABLES = {"player": PLAYER, "puppet": ENEMY, "spy": ENEMY, "ija": ENEMY, "ijaspy": ENEMY,
+          "boss": BOSS, "dog": DOG}
 
 
 def write_unit(unit, outdir):
@@ -1353,11 +1530,15 @@ def write_unit(unit, outdir):
 
 
 def make_sheet(unit, out, cols=8, shrink=2, bg=(20, 26, 30)):
-    w, h = UNIT[unit]["canvas"]
     frames = []
-    for action, count in TABLES[unit]:
-        for i in range(count):
-            frames.append(render_character(unit, action, i, count)[2])
+    if unit == "weapons":
+        w, h = WEAPON_W, WEAPON_H
+        frames = [render_weapon(k) for k in ("mauser", "mp18", "arisa", "molotov")]
+    else:
+        w, h = UNIT[unit]["canvas"]
+        for action, count in TABLES[unit]:
+            for i in range(count):
+                frames.append(render_character(unit, action, i, count)[2])
     tw, th = w // shrink, h // shrink
     rows = (len(frames) + cols - 1) // cols
     sw, sh = tw * cols, th * rows
@@ -1428,12 +1609,17 @@ def main(argv):
         print("vfx      %3d frames -> %s" % (n, VFX_DIR))
         return 0
 
+    if target == "weapon":
+        n = write_weapons(WEAPON_DIR)
+        print("weapon   %3d files  -> %s" % (n, WEAPON_DIR))
+        return 0
+
     if target == "sheet":
         make_sheet(argv[2], argv[3])
         return 0
 
     total = 0
-    units = ["player", "boss", "puppet", "ija", "dog"] if target == "all" else [target]
+    units = ["player", "boss", "puppet", "spy", "ija", "ijaspy", "dog"] if target == "all" else [target]
     for unit in units:
         if unit == "vfx":
             continue

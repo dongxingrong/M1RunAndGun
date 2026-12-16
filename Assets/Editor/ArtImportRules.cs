@@ -30,9 +30,11 @@ namespace M0.EditorTools
                 return;
             }
 
+            string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
             importer.textureType = TextureImporterType.Sprite;
             importer.spriteImportMode = SpriteImportMode.Single;
-            importer.spritePixelsPerUnit = 4f;
+            // Background layers are authored at 1 px = 1 u; characters / cover at PPU 4.
+            importer.spritePixelsPerUnit = file.StartsWith("env_", System.StringComparison.Ordinal) ? 1f : 4f;
             importer.mipmapEnabled = false;
             importer.filterMode = FilterMode.Bilinear;
             importer.wrapMode = TextureWrapMode.Clamp;
@@ -51,6 +53,25 @@ namespace M0.EditorTools
         static Vector2 PivotFor(string path)
         {
             string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if (file.StartsWith("ui_", System.StringComparison.Ordinal))
+            {
+                // M9 skin is drawn by IMGUI; centred pivot keeps the sprite asset usable too
+                return new Vector2(0.5f, 0.5f);
+            }
+
+            if (file.StartsWith("env_", System.StringComparison.Ordinal)
+                || file.StartsWith("cover_", System.StringComparison.Ordinal))
+            {
+                // layers and cover silhouettes grow up/right from the ground contact point
+                return Vector2.zero;
+            }
+
+            if (file.StartsWith("vfx_", System.StringComparison.Ordinal))
+            {
+                // effect cells are centred and positioned by the views, never by their feet
+                return new Vector2(0.5f, 0.5f);
+            }
+
             if (file.IndexOf("_boss_", System.StringComparison.Ordinal) >= 0)
             {
                 return new Vector2(0.5f, 32f / 448f);
@@ -61,9 +82,12 @@ namespace M0.EditorTools
                 return new Vector2(0.5f, 32f / 192f);
             }
 
-            if (file.IndexOf("weapon_", System.StringComparison.Ordinal) >= 0)
+            if (file.StartsWith("weapon_", System.StringComparison.Ordinal))
             {
-                return new Vector2(0.172f, 0.328f);
+                // guns grip at (5.0, 4.6) of the 32 x 16 u sheet, the bottle is centred
+                return file == "weapon_molotov"
+                    ? new Vector2(0.5f, 0.5f)
+                    : new Vector2(5f / 32f, 4.6f / 16f);
             }
 
             return new Vector2(0.5f, 32f / 320f);

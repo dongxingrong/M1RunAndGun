@@ -1,133 +1,144 @@
-# M6 Run And Gun
+# M12 Run And Gun
 
-M6 在 M5 的完整战役之上做**正式美术替换**：第一批占位剪影换成按 `art-spec.md` 生产的正式帧（主角 51 帧、屠夫 Boss 30 帧、三种敌人 64 帧、特效 15 帧），玩法代码零改动。详见 §0。
+上海 1937，横版跑射。三关连续战役、双人本地合作、三场 Boss 战、程序化美术 / 音频 / UI 全部在运行时生成，工程零外部素材依赖。
 
-M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏物分级 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效与粒子、M4 补上第二关与关卡流转之后，M5 收束成一条完整战役：
+本 README 是 **M12 最终交付版**：包含工程结构、打开 / 运行 / 构建步骤、性能与 GC 审计结论，以及区分「离线已验证」和「必须在 Unity 编辑器里确认」的完整验收清单。
 
-- 新增约 **5200 u** 的第三关：**百乐门入口与舞厅 → 后台走廊与化妆间 → No.76 总部顶层**，三段式推进，配三张新的程序化占位背景。
-- 敌人组合再升级：新增 **重装枪手**（正面装甲、五连发），第三关 20 波按区域递进。
-- 关底最终 Boss **THE OVERSEER**：三阶段，滑步保距 + 点射 / 扇形弹幕 + 核心弱点 + 两次召唤，不沿用屠夫或码头主的任何 Boss 配置。
-- Boss 死亡 → **结局结算** → **滚动字幕** → 回主菜单；三关全部解锁，三关各自保存最快时间。
-- 主菜单可从三关中任选一关；双人、检查点、暂停与重绑、掉落、可破坏物在第三关全部可用。
-
-工程不依赖任何外部美术/音频素材：地面、平台、角色、敌人、枪口火焰、血迹、爆炸、UI 全部在运行时由代码绘制或合成。项目里没有 `.png`、`.wav`、`.unity` 场景文件，首次打开时由 Editor 脚本生成启动场景。
-
-- 引擎：Unity **6000.0.58f1**
-- 包：只依赖 **Cinemachine 2.9.7** 与 **Input System 1.7.0**（Universal RP 不启用）
-- 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
-- 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m6-art-p1`
-- 基线：`origin/feature/m5-level3` @ `99fba60`（M6 美术分支从该提交新建，未改动玩法代码）
-- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库只落实其中 P1 的第一批资源
+- 引擎：Unity **2022.3.23f1**（`ProjectSettings/ProjectVersion.txt`）
+- 包：Cinemachine 2.9.7、Input System 1.7.0、Universal RP 14.0.11
+- 输入后端：Active Input Handling = **Input System Package (New)**
+- 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入自动生成，也可用 `M5 > Setup Project` 重建）
+- 设计分辨率：640 × 360 设计单位（1 u = 4 px，PPU 4），窗口默认 1280 × 720
+- 分支：`feature/m12-final`
+- 基线：`origin/feature/m11-cutscenes` @ `5f10366`。`main` @ `24f7cc5` **不包含** `5f10366`（`main` 只到 M5 合并点），因此按规则从 M11 分支新建。
 
 ---
 
-## 0. M6 正式美术 P1（本次交付）
+## 0. M12 最终修尾与验收（本批）
 
-把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
+一句话：**把每帧分配的热点从 HUD / 分区视差 / 敌人视图上拿掉，加一个 F1 性能面板用于现场验收，修掉三处可复现的小问题，补齐构建设置不变式与最终验收文档。** 玩法数值、波次、Boss 阈值、碰撞、美术资产一律未改。
 
 ### 0.1 交付物
 
-| 内容 | 位置 | 数量 |
+| 内容 | 位置 | 说明 |
 | --- | --- | --- |
-| 正式角色帧 | `Assets/Resources/Art/Char/` | **145** 张 |
-| 正式特效帧（128 px 单元） | `Assets/Resources/Art/VFX/` | **15** 张 |
-| 特效图集页 2048×2048 + 切图清单 | `Assets/Resources/Art/VFX/vfx_atlas_00.png` / `.json` | 1 页 |
-| 帧序预览（免开 Unity 直接看） | `Docs/ArtPreview/{player,boss,puppet,ija,dog}_frames.png` | 5 张 |
-| 生成器（纯 Python，无 PIL/numpy） | `Tools/gen_final_art.py` | — |
-| 规格校验器 | `Tools/verify_art_spec.py` | — |
-| 完整工程包 | `M6RunAndGun.zip` | — |
+| F1 性能面板 | `Assets/Scripts/Game/Hud.cs` | `DebugKeys` + `DrawPerf`：帧时间 / 最差帧 / GC / 堆 / 每帧分配 / 实体 / 子弹 / 可破坏物 / tick |
+| HUD 文本缓存 | `Assets/Scripts/Game/Hud.cs` | `CachedPair` / `CachedInt` / `Build*Line` / 静态表，热路径字符串只在数值变化时重建 |
+| 分区视差短路 | `Assets/Scripts/Game/ParallaxCity.cs` + `Assets/Scripts/Art/ArtDraw.cs` | 同名分区直接返回；`EnvKeyOfName` 常量表不再每帧 `ToLowerInvariant()` |
+| 敌人视图池 | `Assets/Scripts/Game/EnemyView.cs` + `GameRoot.cs` | 按 `ArtId` 复用 `EnemyView`（`Bind` / `Unbind` / `TakeEnemyView` / `ReleaseEnemyView`） |
+| 进度键预建 | `Assets/Scripts/Game/ProgressStore.cs` | `BestTimeKeys`，菜单每帧不再拼键名 |
+| 血条名常量 | `Assets/Scripts/Art/UiSkin.cs` | `ui_bar_fill_*` 三档直接选常量 |
+| 全局调试键 | `Assets/Scripts/Game/GameRoot.cs` | F1 / F3 / F4 从固定步移到 `Update`，菜单 / 结算 / 字幕 / 暂停都能用 |
+| 构建设置不变式 | `Assets/Editor/M5ProjectSetup.cs` | 启动场景强制第一位、启用、去重 |
+| 打包命名 | `Assets/Editor/M10BuildWindows.cs` + `ProjectSettings.asset` | `M12 Run And Gun` / `M12RunAndGun.exe` / `1.2.0` |
+| 离线冒烟脚本 | `Tools/verify_smoke.py` | 165 条静态断言，覆盖三关、战役流转、双人、Boss、存档、设置、字体回退、F3 三档、GC 守卫、构建设置 |
+| UI 版式校验 | `Tools/verify_ui_layout.py` | 新增 F1 面板矩形，15 个 HUD 元素无重叠 |
+| 完整工程包 | `M12RunAndGun.zip` | 不含 `Library/`、`Temp/`、`obj/`、`Builds/`、历史 zip |
 
-### 0.2 生成方式
+### 0.2 性能与 GC 审计
 
-```bash
-python3 Tools/gen_final_art.py            # 全部：角色 145 帧 + 特效 15 帧 + 图集
-python3 Tools/gen_final_art.py player     # 只重出主角（player / boss / puppet / ija / dog）
-python3 Tools/gen_final_art.py vfx        # 只重出特效与图集
-python3 Tools/gen_final_art.py sheet player /tmp/player.png   # 出帧序预览拼图
-python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
+审计口径：Unity 每帧至少一次 `OnGUI`，所以 **OnGUI 内构造的字符串就是每帧垃圾**；固定步 60 Hz 下的模拟层（`Core/`）已全部使用结构体与预分配 `List`，本次只处理表现层与输入 / 进度读取。
+
+| # | 热点 | 位置 | 原问题 | 修法 |
+| --- | --- | --- | --- | --- |
+| 1 | 分区视差 | `GameRoot.Update` → `ParallaxCity.SetZone` → `ArtDraw.EnvKeyOfName` | 每帧调用，`zoneName.ToLowerInvariant()` 每帧分配一个字符串 | `SetZone` 与上次名字做序数比较直接返回；`EnvKeyOfName` 用 10 个分区常量 switch，只有未知名字才回退 |
+| 2 | HUD 数值文本 | `Hud.DrawPlayerPanels` / `DrawStatus` / `DrawBossBar` / `DrawDowned` / `DrawVictory` | `hp + "/" + max + " HP"`、`"WAVE " + n`、`"PHASE " + p`、`"x" + n`、`"REVIVING " + n%` 每帧重新分配 | `CachedPair` / `CachedInt` / `BuildWaveLine` / `BuildVictoryLine`：只在整数输入变化时重建 |
+| 3 | HUD 布局字符串 | `Hud.LabelRight` | `style.CalcSize(new GUIContent(text))` 每次一个 `GUIContent` | 复用 `probe` 字段 |
+| 4 | 菜单 / 结算 / 字幕 | `Hud.DrawRootMenu` / `DrawStageSelect` / `DrawResults` / `DrawCredits` | 每帧 `new string[..]`、`"STAGE " + level`、23 行字幕数组、`kills.ToString()` | 静态表 + 按 `MenuIndex` / 进度签名缓存 + 整数变化缓存 |
+| 5 | 任务卡 | `Hud.DrawMissionCard` | 每帧 `order.Split(new[]{"   -   "})` | `StageCardLines` 预拆分二维表 |
+| 6 | 进度键 | `ProgressStore.BestTime` | 每次 `BestTimePrefix + level` | `BestTimeKeys[4]` 预建 |
+| 7 | 血条贴图名 | `UiSkin.Bar` | 每帧 `"ui_bar_fill_" + fill` | 三档常量选择 |
+| 8 | 敌人视图 | `GameRoot.SyncEnemyViews` | 每波击杀 → `Destroy(GameObject)`；每波刷新 → 新 `GameObject` + 十多个 `SpriteRenderer` + 名字拼接 | 按 `ArtId` 的 `Stack<EnemyView>` 池；同种敌人重新 `Bind` 不重建子节点 |
+| 9 | 粒子 | `ParticleFx` | 复核：`Particle` 是结构体，240 个渲染器启动时创建，`Consume` 无分配 | 不改，保留 240 上限 |
+| 10 | 子弹 / 曳光 / 火花 / 火区 / 爆炸 | `FxView` | 复核：96 曳光 + 48 火花 + 32 敌弹 + 8 瓶 + 8 火 + 12 爆炸全部预建 | 不改 |
+| 11 | 音效 | `SfxPlayer` / `MusicPlayer` | 复核：19 个 clip 启动时合成、12 路 `AudioSource` 复用、BGM 单 `AudioSource` | 不改 |
+
+**验收口径**：F1 面板 `ALLOC` 稳定在 0.x KB/F 以下、`GC 0/0/0`（每秒零次回收）、`FRAME` ≤ 16.7 ms。注意 IMGUI 自身的绘制开销无法消除，面板只统计托管堆分配与回收次数。
+
+### 0.3 F1 性能面板
+
+- 位置：`U(12, 150, 190, 76)`，即 P2 面板下方、检查点面板左侧的空白带；已纳入 `Tools/verify_ui_layout.py` 的重叠 / 安全边 / 闷键区检查（15 个元素全部通过）。
+- 采样：`Hud.Update`（`Time.unscaledDeltaTime`，暂停也继续计数）。
+- 字段：
+
+| 行 | 含义 |
+| --- | --- |
+| `FRAME 16.6 MS  60 FPS` | 指数平滑帧时间 + 平滑 FPS |
+| `MAX 22.1   GC 0/0/0` | 最近 1 秒最差帧 + Gen0/Gen1/Gen2 每秒回收次数 |
+| `HEAP 12.3 MB   0.4 KB/F` | 托管堆大小 + 每帧分配速率（`GC.GetTotalMemory(false)` 差分） |
+| `ENT 12   BUL 3` | 存活敌人数 + 敌弹数 |
+| `PROP 33   TICK 5120` | 可破坏物数 + 已跑固定步数 |
+
+- F1 面板与操作帮助同一个开关（`Hud.ShowHelp`，默认开）。关闭后只留左下角 `F1 HELP` 折叠提示。
+
+### 0.4 回归与修尾
+
+已修复（可复现、离线可证）：
+
+1. **F3 / F1 / F4 在非游戏状态失效**：这三个键原本只在 `StepSimulation()` 里读取，主菜单、关卡选择、结算、字幕、暂停时按 F3 不切档，F1 不切面板。现在统一由 `GameRoot.DebugKeys()` 在 `Update()` 最前面处理；F4 自伤仍限定在「正在游戏且未暂停」。
+2. **启动场景不一定排第一**：`M5ProjectSetup.EnsureBuildSettings()` 旧实现只要路径存在于列表任意位置就 `return`，所以列表里若 Boot 在第二位、或被禁用、或重复，都不会纠正。现在每次重建列表：Boot 置顶并启用、去重、其余保持原顺序。
+3. **结算页版本号残留 M10**、**暂停页提示仍写 `F1 HELP`**：统一成 M12 / `F1 HELP+PERF`。
+4. 上述 §0.2 的 8 个分配热点全部处理，并用 `Tools/verify_smoke.py` 的 GC 守卫锁住（例如禁止 `LabelRight` 再出现 `new GUIContent(text)`、禁止热路径方法再出现 `+ "`）。
+
+无法离线确认、保留在编辑器清单里的已知问题见 §5。
+
+### 0.5 构建设置
+
+| 检查项 | 值 | 来源 |
+| --- | --- | --- |
+| 启动场景 | `Assets/Scenes/M5_Boot.unity`，列表第一位且启用 | `M5ProjectSetup.EnsureBuildSettings()` 重建列表；`M10BuildWindows.Validate` 断言 `scenes[0]` |
+| 场景数量 | 1（`M5_Boot` 里挂 `GameRoot`，三关在运行时构建） | `EnsureScene` 只生成这一个场景 |
+| 公司 / 产品 | `cj` / `M12 Run And Gun` | `ProjectSettings.asset` |
+| 版本 | `1.2.0` | `ProjectSettings.asset` |
+| 默认窗口 | 1280 × 720，窗口化（`fullscreenMode: 3`），可缩放 | `ProjectSettings.asset` |
+| 后台运行 | `runInBackground: 1` | `ProjectSettings.asset` |
+| 色彩空间 | Linear（`m_ActiveColorSpace: 1`） | `ProjectSettings.asset` |
+| 输入后端 | Input System Package（`activeInputHandler: 1`） | `ProjectSettings.asset` |
+
+`ProjectSettings/EditorBuildSettings.asset` **不在仓库里**：它由编辑器首次导入时的 `[InitializeOnLoad]` 自动写入，避免在仓库里提交一个指向尚未生成的场景的条目。因此「场景列表正确」这条的最终证据是编辑器里 `M10 > Validate Build Settings` 打印 `result : OK`（见 §3.2）。
+
+### 0.6 离线校验结果（本批实跑）
+
+```text
+python3 Tools/verify_cs.py
+→ UI literals referenced: 22, PNGs on disk: 28
+→ story literals referenced: 3, plates on disk: 3
+→ UI font: GgcPress.ttf
+→ 51 .cs files, 94 types declared
+→ 0 problem(s)
+
+tree-sitter C# 语法树（/tmp 下的临时脚本，未入仓库）
+→ 51 files parsed, 0 syntax error(s)
+
+python3 Tools/verify_smoke.py
+→ offline smoke checks: 165
+→ 0 problem(s)
+
+python3 Tools/verify_ui_layout.py
+→ HUD elements: 15, overlay plates: 3
+→ fonts: title=18u, heading=13u, body=10u, small=9u, button=11u
+→ layout ok: safe border, no unintended overlap, panic corner clear, 9 u floor
+
+python3 Tools/verify_art_spec.py
+→ 28 UI assets ok / 3 cutscene plates ok
+→ 349 files checked, 0 problem(s)
+
+python3 Tools/verify_aim_grip.py
+→ after fix : 0 visible head pixels across 10 sector/facing cases
+→ PASS
 ```
 
-生成器自带扫描线光栅器（凸图元：胶囊 / 可旋转椭圆 / 多边形），流程是：
+- 沙箱内**没有 Unity、没有 dotnet / mono / Roslyn**。以上是括号 / `#if` / `Type.Member` / 资源字面量检查 + tree-sitter 语法树 + 静态验收断言，**不是 Roslyn / Unity 编译**。真编译见 §3.2。
+- `verify_smoke.py` 的 165 条断言大多是直接读源码结构（三关 `ApplyWorld`/`Build`、`ConfirmResults` 流转、`TryJoin`、Boss 相位阈值、存档键、设置键、字体回退、F3 三档、池与缓存存在性、构建设置不变式），因此它不是「跑一遍游戏」，而是「改坏了会立刻红」。
 
-1. 每个部件先按 **2.4 u 外扩**刷一遍墨色 `#14100E`，再刷部件自身的 3 阶色 —— 并集的内侧墨边被颜色盖掉，只留闭合外轮廓；
-2. 结构线 1.4 u / 细节线 0.9 u 用纯墨胶囊单独画在最上层；
-3. 3 倍超采样后用 **硬边多数表决**降采样（不羽化、不做 alpha 混合），每个输出像素都保持色板原色；
-4. 后处理：补掉单像素孔洞，并把剪影边界上非墨色的像素统一压成墨色，保证"描边闭合"这条硬约束；
-5. 整体按 `k = (高 − 2×2.4u) / 高` 缩放，让"填充 + 墨边"正好等于规范里的 256 / 224 / 384 / 104 px，墨边底边正好落在 pivot 线上。
+### 0.7 需要在 Unity 编辑器里确认（本批）
 
-所有颜色都写成 `art-spec.md` §1 的 16 进制值，没有任何近似色或中间色。
-
-### 0.3 替换清单
-
-| 单位 | 帧数 | 画布 | Pivot | PPU | 帧表 |
-| --- | --- | --- | --- | --- | --- |
-| 主角 `player` | **51** | 320×320 | (0.5, **0.100**) | 4 | idle 8 / walk 8 / run 8 / fire 3 / reload 4 / crouch 2 / hurt 2 / death 8 / climb 4 / hang 2 / dash 2 |
-| 伪军 `puppet` | 22 | 320×320 | (0.5, 0.100) | 4 | idle 4 / walk 6 / fire 3 / hurt 2 / death 5 / crouch 2 |
-| 枪手 `ija` | 22 | 320×320 | (0.5, 0.100) | 4 | 同上（卡其军装 + 钢盔 + 步枪） |
-| 屠夫 Boss `boss` | **30** | 448×448 | (0.5, **0.071**) | 4 | idle 6 / walk 6 / fire 4 / hurt 2 / death 8 / roar 4 |
-| 猎犬 `dog` | 20 | 320×192 | (0.5, **0.167**) | 4 | idle 4 / run 8 / hurt 2 / death 4 / jump 2 |
-
-帧名严格是 `char_{unit}_{action}_{nn}.png`，序号 00 起连续、无跳号，与 `ArtLibrary` 的 clip 表逐项对齐（`Tools/verify_art_spec.py` 会校验集合是否完全一致，多一张少一张都算失败）。
-
-特效（`vfx_{类别}_{序号}.png`，128×128 / 32 u 单元）：
-
-| 文件 | 内容 |
-| --- | --- |
-| `vfx_blood_flash_00` / `vfx_blood_splat_00` / `vfx_blood_pool_00` | 血液三阶段：白闪 → 落地贴花 → 血泊 |
-| `vfx_muzzle_00..02` | 枪口火焰 3 帧（白心 + 灯光色尖角） |
-| `vfx_spark_00..02` | 命中火花 3 帧 |
-| `vfx_explosion_00..05` | 爆炸 6 帧（墨边 + 灯光核心 + 烟团） |
-
-### 0.4 需求动作与帧表的对应
-
-| 需求 | 落到哪几帧 | 说明 |
-| --- | --- | --- |
-| 待机 | `idle` 8 | 呼吸 1 u，围巾/头部独立摆动 |
-| 跑 | `run` 8（另带 `walk` 8） | 前倾 9°，大衣后摆加大；`walk` 保留给旧调用 |
-| 跳 / 落 | `climb` 4 / `hang` 2 | `PlayerView.PickAction` 在离地时按 `Vel.y` 正负二选一 |
-| 冲刺 / 翻滚 | `dash` 2 | 引擎里 `Rolling` 与 `Dashing` 共用该 clip |
-| 8 方向射击 | `fire` 3 + 武器挂件 | 躯干只有 3 帧后坐；8 个方向由武器挂件按 `Aim` 旋转实现（引擎现有做法），未拆 8 套躯干帧，见 §0.7 |
-| 受击 | `hurt` 2 | 剪影保持，闪白由 `EnemyView/PlayerView` 用 `#FFF6DC` 着色，不烘进图里 |
-| 死亡 | `death` 8 | 前 2 帧定性 + 6 帧倒地，倒地时脚底仍贴 pivot 线 |
-
-### 0.5 验收结果
-
-`python3 Tools/verify_art_spec.py` → **162 files checked, 0 problem(s)**，退出码 0。逐项覆盖：
-
-- [x] 画布尺寸与 §3.1 一致（320×320 / 448×448 / 320×192 / 128×128）
-- [x] 每帧 alpha 只有 0 / 255，无羽化；每个不透明像素都是色板原色（无近似色、无渐变）
-- [x] 内容不越出四周 32 px 留白，墨边底边不越过 pivot 线（倒地帧贴地）
-- [x] 剪影边界逐像素检查：全部是 `#14100E`，轮廓闭合
-- [x] 四点极限位置的外轮廓宽度落在 2.4 u 档（4 px 线宽档位之外没有别的线宽）
-- [x] 帧名公式、序号连续性、与 `ArtLibrary` clip 表集合完全一致（145/145）
-- [x] 与 PH 同名同尺寸配对 145/145，可直接"覆盖 PNG"替换，不需要改导入设置
-- [x] 渲染剪影高度：主角 63.8 u / 屠夫 95.0 u / 伪军 55.2 u / 枪手 58.2 u / 猎犬 25.0 u（规范 64 / 96 / 56 / 58 / 26 u，误差 ≤ 1 u）
-- [x] 特效帧 128×128、血特效只用 `blood / blood_lt / blood_dk` 三阶、图集页 2048×2048 且清单坐标一致
-
-### 0.6 需要在 Unity 编辑器里目视确认
-
-脚本能验的只有几何与色板，以下必须在编辑器里看：
-
-1. 进 Play，按 **F3** 循环画质到 `Final`，看 Console 的 `[M5] Art quality -> Final loaded: N missing: M`：`loaded` 应随镜头推进增长，`missing` 应为 0（若不为 0，说明 Resources 路径或文件名对不上）。
-2. **脚底贴地**：站到平地，确认墨边底边正好压在 y=318 的地面线上，没有悬空或陷进地面（本批资源是按"含墨边 256 px"对齐的，若引擎侧再缩放会出现 1–2 px 偏差）。
-3. **武器挂件对位**：主角是空手帧 + 独立武器 Sprite，确认 `hand_r` 处枪的位置落在双手之间，射击/装填帧不脱手（挂点是引擎固定 (4, 34)，本批所有帧的右手都按这个点摆位）。
-4. **翻转**：向左跑时 `flipX` 后帽子、围巾、武器都正常，没有镜像文字类问题。
-5. **25% 缩放眯眼测试**：主角 / 远程敌 / 近战敌 / 犬 / Boss 五类剪影能区分；在 `#14100E` 纯黑背景与 `#256A67` 天空背景下各截一张，轮廓都清楚。
-6. **Boss 死亡**：屠夫平躺帧会用到左右留白（96 u 身高平躺几乎占满 384 px 内容区），确认在场地边缘/掩体旁不穿帮。
-7. **排序**：角色与可破坏物交叠时，`orderInLayer = -round(y*10)` 下脚下优先的观感是否正常。
-
-### 0.7 未完成与已知限制
-
-按"时间只够一部分时优先主角和屠夫"的顺序，本批完成：主角 → 屠夫 → 三种敌人 → 特效出图。以下明确**未完成**：
-
-- **特效未接运行时**：`BloodView` / `FxView` 仍走 `ArtDraw` 的程序化圆片与贴花，`Assets/Resources/Art/VFX/` 里的正式图已就绪但没有任何代码加载它们（接它要改 `BloodView`/`FxView` 的缩放与池化逻辑，与"尽量不改代码"冲突，留给下一批）。因此在 `Final` 档下，特效仍是程序化绘制，不是本批 PNG。
-- **武器挂件未重制**：`weapon_mauser/mp18/arisa/knife` 仍是 `PH_` 占位（P1-4）。
-- **P1 其余项未做**：3 套房间背景（P1-5）、掩体图集（P1-6）、UI 皮肤（P1-8）。
-- **其它敌种未重制**：`spy` / `ijaspy` 仍用 `PH_`（第一关实际只用 puppet / ija / dog，不影响第一关观感）。
-- **8 方向射击**没有拆成 8 套躯干帧：`ArtLibrary` 的 clip 表是固定的 51 帧，拆方向必须扩表（代码改动），本批按"同名同帧数"约束保持 3 帧后坐。
-- **倒地帧会占用左右留白**：96 u 的 Boss 平躺时长度约等于内容区宽度，横向 32 px 留白无法完全保住；已保证不越出画布、不穿地。
-- 生成器是程序化矢量风（胶囊拼装 + 3 阶平涂 + 墨边），**不是手绘线稿**：轮廓、比例、动作节奏符合规范，但笔触细节（衣褶、面部表情、布料抖动）不如手绘细腻，属于"C 档可上线的正式占位"。
+- [ ] Unity 打开工程后 Console **0 error / 0 warning**（三种输入宏各一遍，见 §3.2）
+- [ ] `M10 > Validate Build Settings` 打印 `result : OK`，且 `scenes in build` 只有 `Assets/Scenes/M5_Boot.unity` 一条、位于第 0 位
+- [ ] 按 Play 进入主菜单，`F1` 出现性能面板，`F3` 三档循环（Placeholder → Final → Procedural）
+- [ ] 第三关 33 个可破坏物 + 二十波混编 + 三阶段召唤 + 双人时，F1 面板 `FRAME` ≤ 16.7 ms、`GC 0/0/0`、`ALLOC` 接近 0
+- [ ] 敌人成波刷新时不再看到帧时间尖峰（视图池生效）
+- [ ] 整体目视清单见 §3.2
 
 ---
 
@@ -135,34 +146,41 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.1 打开工程
 
-1. 解压 `M5RunAndGun.zip`。
-2. Unity Hub → Add → 选择解压后的 `M5RunAndGun` 文件夹，用 6000.0.58f1 打开。
-3. 等首次导入结束。若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；若没有自动生成，点菜单：
-   - `M5 > Setup Project (scene + build settings)`
-   - 或 `M5 > Open Boot Scene`
-4. 打开 `M5_Boot`，按 Play，出现启动菜单后按 `1` / `2` / `3` 或点击关卡按钮。
+1. Unity Hub → **Add** → 选择解压后的 `M12RunAndGun` 目录（含 `Assets/`、`Packages/`、`ProjectSettings/`）。
+2. 用 **Unity 2022.3.23f1** 打开。首次导入会自动：
+   - `Assets/Editor/ArtImportRules.cs` 把 `Assets/Resources/Art/` 下的 PNG 设为 Sprite、PPU 4、底边 pivot；
+   - `Assets/Editor/M5ProjectSetup.cs` 生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings 第一位；
+   - `Assets/Editor/M10UrpSetup.cs` 尝试启用 URP 2D（失败会打印报告，不影响运行）。
+3. 如果启动场景没自动生成：菜单 `M5 > Setup Project (scene + build settings)`。
+4. 打开 `Assets/Scenes/M5_Boot.unity`，按 **Play**。
 
-`M5Bootstrap` 提供兜底：任意场景按 Play 时，如果场景里没有 `GameRoot`，会自动创建一个再运行。
+### 1.2 不打开 Unity 的一键验证
 
-> 如果本地还留着 M4 时期的 `M4_Boot` 场景，可以直接删除，Build Settings 里也无需保留；M5 只使用 `M5_Boot`。
+```bash
+python3 Tools/verify_cs.py        # 括号 / #if / Type.Member / ui_* 与 story_* 字面量 / 字体
+python3 Tools/verify_smoke.py     # 165 条验收断言（三关 / 流转 / 双人 / Boss / 存档 / 设置 / 字体 / F3 / GC 守卫 / 构建设置）
+python3 Tools/verify_ui_layout.py # HUD 安全边 / 重叠 / 闷键区 / 9 u 字号下限
+python3 Tools/verify_art_spec.py  # 349 个资源的尺寸 / 二值 alpha / 色板 / 描边 / 帧序
+python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
+```
 
-### 1.2 一键验证（不打开 Unity）
+五条全部退出码 0 即离线通过。这些脚本不替代 Unity 编译。
 
-M5 的编译/逻辑校验使用 .NET 8 + Unity API 桩，桩和测试工程不包含在交付工程内，因此不会污染 Unity 导入。覆盖：
+### 1.3 构建 Windows 包
 
-- 三个输入宏分支（`ENABLE_INPUT_SYSTEM` / `ENABLE_LEGACY_INPUT_MANAGER` / 无宏）全部 0 error / 0 warning（含 Editor 脚本）；
-- **125 条无头断言**：三关的关卡构建、四档可破坏物、布局不重叠、波次表、重装枪手、三阶段 Boss、核心弱点倍率、掉落拾取、双人救援、检查点、存档与战役流转；
-- 三关波次探针：逐关推进玩家、清波次、触发闸门、生成 Boss，并检查每个波次生成点没有落在实体几何内；
-- 第三关全流程探针：20 波 → 关门 → Boss 生成（2 名重装守卫）→ 62 % / 30 % 两次阶段切换与召唤 → 核心开启窗口 → Boss 死亡 → 开门；
-- 战役探针：菜单 → 第一关 → 结算 → 第二关 → 结算 → 第三关 → 结算 → 字幕 → 菜单，逐段校验解锁与最快时间。
+1. 菜单 `M5 > Setup Project` 确保启动场景存在且排第一。
+2. 菜单 `M10 > Validate Build Settings`，确认输出 `result : OK`。
+3. 菜单 `M10 > Build Windows x64` → 输出 `Builds/Windows/M12RunAndGun.exe`。
+   - 构建前会强制写入 Player Settings：`cj` / `M12 Run And Gun` / `1.2.0`、1280 × 720 窗口化、可缩放、后台运行、Linear、Input System。
+4. 首次构建若清单里没有 `Assets/Scenes/M5_Boot.unity`，`EnsureBootScene()` 会先生成再加入。
 
 ---
 
 ## 2. 操作
 
-暂停菜单里的绑定列表就是当前生效的键位；下表是**默认值**。M5 的绑定存档键为 `M5.binds.keyboard` / `M5.binds.gamepad`。
+设置页里的绑定列表就是当前生效键位，下表是默认值。绑定存 `M5.binds.*`，音量 / 显示存 `M10.audio.*` / `M10.display.*`。
 
-### P1：键鼠
+### 2.1 P1 键鼠
 
 | 动作 | 默认键 |
 | --- | --- |
@@ -176,258 +194,210 @@ M5 的编译/逻辑校验使用 .NET 8 + Unity API 桩，桩和测试工程不�
 | 上一把 / 下一把 | `Q` / `E` |
 | 装填 | `R` |
 | 燃烧瓶 | `G` |
-| 暂停 / 键位重绑 | `Esc` |
-| 菜单 / 结算 / 字幕确认 | `Enter` / `Space` |
+| 暂停 | `Esc` |
+| 菜单上 / 下 | `↑` / `↓` 或 `W` / `S` |
+| 菜单确认 | `Enter` / `Space` / 手柄 A |
+| 菜单返回 | `Esc` / 手柄 B |
+| 设置页 | `↑/↓` 选行，`←/→` 或 `A/D` 调整 |
 
-### P2：手柄 / 键盘方向键
+### 2.2 P2 手柄 / 键盘方向键
 
-按 `F2` 或用任意手柄按 `Start` / `A` 加入。第三关同样可以在开局或中途加入。
+`F2` 或任意手柄 `Start` / `A` 加入，中途也能加入。移动 = 左摇杆 / `←→`；瞄准 = 右摇杆 / `↑↓`；射击 = RT / `Enter`；跳跃 = A / `Right Shift`；冲刺 = B / `Right Ctrl`；翻滚 = X / `/`；燃烧瓶 = Y / 小键盘 `.`；装填 = 十字键下 / 小键盘 `0`；上一把 / 下一把 = LB / RB。
 
-| 动作 | 手柄默认 | 键盘兜底 |
-| --- | --- | --- |
-| 移动 | 左摇杆 X | `←` / `→` |
-| 瞄准 | 右摇杆 | `↑` / `↓` + 左右 |
-| 射击 | RT | `Enter` / 小键盘 `Enter` |
-| 跳跃 | A（South） | `Right Shift` |
-| 冲刺 | B（East） | `Right Ctrl` |
-| 翻滚 | X（West） | `/` |
-| 燃烧瓶 | Y（North） | 小键盘 `.` |
-| 换枪 | — | 小键盘 `1` / `2` / `3` |
-| 装填 | 十字键下 | 小键盘 `0` |
-| 上一把 / 下一把 | LB / RB | — |
-| 暂停 | Start | `Esc` |
+### 2.3 调试键（不参与重绑，M12 起全状态可用）
 
-调试键（不参与重绑）：`F1` 帮助、`F2` 加入、`F3` 切换美术精度（Auto/1x/2x）、`F4` 自伤测试受击放射线。
-
----
-
-## 3. M5 新增内容
-
-### 3.1 第三关：百乐门与 No.76 约 5200 u
-
-| 区域 | x 范围 | 内容 |
-| --- | --- | --- |
-| PARAMOUNT 入口与舞厅 | 0–1800 | 门廊雨棚、售票亭、吧台、舞池、拱窗、吊灯、包厢、舞台幕布；5 层平台、4 个实体家具/立柱 |
-| BACKSTAGE 后台与化妆间 | 1800–3400 | 砖砌走廊、化妆间门与灯泡镜、服装架、道具箱、猫道与后楼梯；9 层平台、4 个实体柜体 |
-| HQ No.76 顶层 | 3400–5200 | 接待台、办公室、保险柜、会议桌、顶层竞技场；6 层平台、4 个实体家具、竞技场闸门（4580） |
-
-- 检查点：`60 / 720 / 1420 / 1900 / 2400 / 2900 / 3450 / 4000 / 4620`；复活点 = 检查点 + 34 u（P1），P2 再 +34。
-- 闸门在 `x = 4580`，检查点 `4620`、复活点 `4620 / 4654` 都在门内，Boss 触发点 `4700`，Boss 生成点 `5060`。
-- 沿用 M1 的 640×360 画布、1 u = 1 像素、64 u 角色比例与同一套色板。
-- 可破坏物 **33 个**：12 木箱 / 8 金属柜 / 5 砖石墩 / 8 油桶；四档 HP、掉落表、连锁爆炸规则与第一、二关一致。
-
-### 3.2 三张新占位背景
-
-`ArtDraw.ZoneBack` 新增三个区域，仍以 1 px = 1 u 直接画在玩法层，不参与视差：
-
-- `Paramount`（1800 宽）：左侧黑色门廊 + 黄铜雨棚灯泡 + 绯红竖招 + 红毯，右侧舞池墙面：拱形夜景窗、黄铜吊灯、绯红包厢、金色舞台幕帘。
-- `Backstage`（1600 宽）：砖墙勾缝、顶部双排管线、星星门牌的化妆间、灯泡镜框、服装架、旧海报、壁灯。
-- `HqTop`（1800 宽）：深色木护墙板、夜景窗与城市剪影、红针地图板、No.76 绯红金印、电台桌与黄铜吊灯。
-
-调色板只使用 `ArtSpec` 中已有颜色，没有新增外部贴图。
-
-### 3.3 敌人组合升级与重装枪手
-
-第三关共 **20 波**（第一关 19 波、第二关 18 波），触发点按区域推进；波次仍要求“上一波清空 + 队伍到达触发 x”。
-
-- 百乐门：门廊近战开场，雨棚/包厢/舞台上的枪手分层压制，舞池首次出现重装枪手。
-- 后台：猫道交叉火力 + 化妆间刀手，`PROP STORE` 与 `BACK STAIRS` 各出 1 名重装。
-- No.76：办公室重装 + 精英 + 顶层双枪手，`TOP FLOOR GUARD` 与 `FINAL WATCH` 是关底前的最后压力。
-- **重装枪手**（`EnemyKind.HeavyGunner`，占位美术沿用 `ija` 帧 + 铁灰胸甲 / 黄铜弹链）：
-  - HP 300（普通枪手 100、精英 170），移速 44，体型 30×58；
-  - 保持 150–320 u，0.5 s 瞄准后打出 **5 发连射**（每发 8 伤害，320 u/s，0.13 s 间隔，交替上下偏角）；
-  - 0.45 s 恢复 + 2.4 s 冷却；
-  - **正面装甲**：从正面命中只吃 55 % 伤害，绕后/侧翼命中吃满伤害。
-- 第三关共 9 名重装（百乐门 2、后台 3、No.76 4），Boss 一阶段入场另带 2 名重装守卫，两次阶段切换再召唤 3 名重装。
-
-### 3.4 关底最终 Boss：THE OVERSEER（三阶段）
-
-| 项目 | 数值 |
+| 键 | 作用 |
 | --- | --- |
-| HP | 3200（单人基准，按人数 ×(1 + 0.35×(n−1))） |
-| 移动 / 滑步 | 58 / 560 u/s（滑步 0.34 s，仅保距，不造成接触伤害） |
-| 点射 | 一阶段 5 发 / 二阶段 7 发 / 三阶段 9 发；每发 8 / 9 / 10 伤害，420 u/s，间隔 0.12 / 0.10 / 0.085 s |
-| 扇形弹幕（二阶段起） | 5 发（三阶段 7 发），±34°（三阶段 ±46°），每发 7 伤害，360 u/s |
-| 近身推击 | 距离 < 96 u 时 0.32 s 前摇，14 伤害 |
-| 核心弱点 | 每次点射/弹幕结束 **开启核心** 1.4 / 1.15 / 0.9 s；开启时承伤 **×2.5**，关闭时 **×0.7** |
-| 阶段 | HP ≤ 62 % 进二阶段：召唤 2 名重装 + 1 只猎犬，核心开启 1.8 s；HP ≤ 30 % 进三阶段：召唤 1 名重装 + 2 只猎犬，核心开启 1.6 s |
-| 外观 | 复用 Boss 占位帧，叠加暖黄铜 tint、双手汤普森短枪、胸口金色核心（开启时脉冲放大） |
-
-与屠夫、码头主的区别：没有劈砍、没有踏地冲击波、没有冲撞，改为滑步保持 190–330 u 的射击走廊；弱点不在背后，而是周期性开启的胸口核心；阶段变化靠召唤与提速，而不是新增近战招式。Boss 入场另有 2 名重装守卫，而不是普通杂兵。
-
-### 3.5 结局、字幕与战役流转
-
-**流程**：启动菜单 → 第一关 → 屠夫死亡 → 结算 → 第二关 → 码头主死亡 → 结算 → 第三关 → 监守者死亡 → 结局结算 → 滚动字幕 → 回主菜单。
-
-- Boss 死亡后 1.4 s 进入结算（先让倒地反馈播完），期间模拟冻结、只保留渲染。
-- 结算界面显示：**TIME** / **KILLS** / **ACCURACY** / **CO-OP**（`SOLO RUN` 或双人 + 各自死亡数 + P2 是否在场）/ `SHOTS` 与 `HITS`。
-- 第三关结算标题为 `MISSION COMPLETE`，按钮为 `ROLL CREDITS`；确认后进入字幕页，Boss 场地保持冻结作为背景。
-- 字幕页滚动显示 CAST / STAGES / `ALL THREE STAGES UNLOCKED` / `BEST TIMES SAVED`，`Enter` / `Space` / 手柄 A 返回主菜单（进入 0.8 s 后才接受输入，避免连打误触）。
-- **存档**（`ProgressStore`，PlayerPrefs）：
-  - `M5.progress.level2` / `M5.progress.level3`：关卡解锁；
-  - `M5.progress.bestTime1` / `bestTime2` / `bestTime3`：三关最快通关时间，只在更快时覆盖；
-  - `M5.progress.ending`：结局已看，主菜单显示 `CAMPAIGN COMPLETE - ALL STAGES OPEN`；
-  - 到达关卡即解锁该关（中途退出也保留）；第三关结算时调用 `CompleteCampaign()` 一次性解锁三关。
-- **主菜单**：三行关卡按钮，未解锁显示 `LOCKED - CLEAR STAGE n-1` 且不可点；副标题行显示三关最快时间；`1` / `2` / `3` 可任选，`Enter` 默认第一关。
-
-### 3.6 第三关沿用的系统
-
-| 系统 | 第三关状态 |
-| --- | --- |
-| 本地双人 / 倒下 / 救援 / 出血倒计时 | 可用，跨关保留人数；P2 中途仍可按 `F2` / 手柄加入 |
-| 检查点 / 复活 / 补弹 | 9 个检查点，竞技场内复活点 4620 / 4654 |
-| 暂停 / 键位重绑 / `RESET BINDS` | 可用，`Esc` / Start 暂停，绑定写入 `M5.binds.*` |
-| 可破坏物四档 / 连锁爆炸 / 掉落 | 可用，33 个可破坏物、四档掉落表一致 |
-| 弹药 / 燃烧瓶拾取 | 可用，HUD 提示与上限规则不变 |
-| 程序化音效 / 粒子 / 血迹 / 受击放射线 | 可用，Boss 战仍有 1.1× 镜头拉远 |
-| Boss 场地闸门 | 可用，4580 落下、Boss 死亡后升起 |
+| `F1` | 操作帮助 + **性能面板** 开 / 关 |
+| `F2` | P2 加入 |
+| `F3` | 美术精度三档循环：Placeholder → Final → Procedural → Placeholder |
+| `F4` | 自伤测试受击放射线（仅游戏中、未暂停） |
 
 ---
 
-## 4. 关卡与节奏（数值）
+## 3. 验收清单
 
-| 节奏 | 第一关 | 第二关 | 第三关 |
-| --- | --- | --- | --- |
-| 开场 | 0–1300 ALLEY | 0–1700 DOCKS | 0–1800 PARAMOUNT |
-| 中段 | 1300–2700 STREET | 1700–3600 WAREHOUSE | 1800–3400 BACKSTAGE |
-| 后段 | 2700–3900 BAR | 3600–5000 LOADING | 3400–5200 HQ |
-| 终段 | 3900–5100 PLAZA | 并入 LOADING 竞技场 | 并入 HQ 顶层竞技场 |
+### 3.1 离线已验证（本批实跑，见 §0.6）
 
-- 波次：第一关 19 波 + 屠夫；第二关 18 波 + 码头主；第三关 20 波 + 监守者。
-- 检查点：第一关 `70 / 1330 / 2740 / 3940 / 4210 / 4364`；第二关 `60 / 780 / 1720 / 2620 / 3560 / 4020 / 4460`；第三关 `60 / 720 / 1420 / 1900 / 2400 / 2900 / 3450 / 4000 / 4620`。
-- 武器：手枪 18 伤害 / 0.26 s；Thompson 10 / 0.085 s；霰弹 6×10 / 0.78 s；燃烧瓶 165 / 6 s，最多 4 瓶。
-- 玩家 HP 100，冲刺/受击/翻滚沿用 M2 帧数据。
+- [x] 三关构建接线：`LevelOne/Two/Three` 各有 `ApplyWorld` + `Build`，`StartLevel` 三个分支齐全，开局即写解锁存档
+- [x] 战役流转：菜单 → 第一关 → 第二关 → 第三关 → 结算 → 字幕 → 菜单；`ConfirmResults` / `CheckStageClear` 逐段校验
+- [x] 双人：`TryJoin`（F2 / 手柄）→ `AddPlayer` → 模拟 + 视图 + 倒下 / 救援 HUD + 结算双人行
+- [x] Boss：`Boss` / `Boss2` / `Boss3` 三种绑定；62 % / 30 % 两段阈值；`EnterBossPhase2/3`；召唤重装 + 猎犬；核心开关
+- [x] 存档：`M5.progress.*` 四个键、每次写入都 `PlayerPrefs.Save()`、三关最快时间、结局标记
+- [x] 设置：`M10.audio.*` 三档音量、`M10.display.*` 全屏 / 五档分辨率、`ApplyDisplay` / `ApplyOnBoot`、AUDIO / DISPLAY / KEYS 三页
+- [x] 字体回退：`UiFont.Load()` 在 Procedural 或缺 TTF 时返回 null；三个面板都在 `UiFont.Available` 变化时重建样式
+- [x] F3 三档：`ArtQuality` 三值、`Cycle` 取模 3、`SetQuality` 清缓存并广播 `QualityChanged`，`FxView` / `ParticleFx` 订阅重建
+- [x] GC 守卫：HUD 五个热路径方法内无 `+ "` / `.ToString(`；无 `new GUIContent(text)`；敌人池、粒子池、子弹池字段存在
+- [x] 构建设置：Player Settings 八个字段实测值；启动场景置顶 / 启用 / 去重的代码不变式；Validate 菜单与 `result : OK` 输出
+- [x] 资源：349 个 PNG 规格、二值 alpha、色板、描边、帧序全部通过；3 张 640×360 过场插画通过
+- [x] 版式：15 个 HUD 元素 + 3 个全屏面板在 640×360 安全边内、无意外重叠、不压闷键区、字号 ≥ 9 u
+- [x] 瞄准：8 向 + 左右手 10 组，枪管覆盖头部像素 0
+
+### 3.2 必须在 Unity 编辑器里确认
+
+**A. 编译与工程**
+
+- [ ] Console：`ENABLE_INPUT_SYSTEM` 宏下 0 error / 0 warning（含 Editor 脚本）
+- [ ] Console：`ENABLE_LEGACY_INPUT_MANAGER` 宏下 0 error / 0 warning
+- [ ] Console：无输入宏（两个都关）下 0 error / 0 warning
+- [ ] `M10 > Validate Build Settings` → `result : OK`，`scenes in build` 仅 1 条且第一位是 `M5_Boot`
+- [ ] `M10 > Build Windows x64` 出包成功，双击能进主菜单
+
+**B. 三关与战役**
+
+- [ ] 主菜单三行关卡按钮排版正常；未解锁显示 `LOCKED` 且点击无反应；`1` / `2` / `3` 能分别开局
+- [ ] 第一关：19 个可破坏物、19 波、屠夫 2000 HP、闸门 4320
+- [ ] 第二关：35 个可破坏物、18 波、码头主 2400 HP、闸门 4410；10 处修正过的生成点不再卡进集装箱
+- [ ] 第三关：33 个可破坏物、20 波、监守者 3200 HP、闸门 4580；三段背景（百乐门 / 后台 / No.76 顶层）切换无空白
+- [ ] 平台连通性：雨棚、舞池包厢、后台猫道、后楼梯、顶层夹层都能二段跳到达，无卡死点
+- [ ] 清完最后一波越过闸门 → 铁栅落下 + `ARENA SEALED` 提示；Boss 死后升起
+- [ ] 结算面板 1.4 s 内不可误触；`ROLL CREDITS` 进字幕；字幕返回菜单后进度保留
+
+**C. Boss**
+
+- [ ] 屠夫：劈砍 + 冲撞，背后弱点多倍伤害
+- [ ] 码头主：踏地 + 冲撞，55 % 阶段召唤精英 + 猎犬
+- [ ] 监守者：滑步保距、点射、二阶段扇形弹幕、62 % / 30 % 两次阶段切换与对应召唤
+- [ ] `CORE OPEN` 时核心脉冲发亮、承伤倍率明显提高；`CORE SHUT` 变铁灰且伤害降低
+- [ ] 重装枪手：正面装甲减伤、绕后增伤，0.5 s 前摇后五连发
+- [ ] Boss 战镜头拉远 1.1× 时左右不露出关卡外
+
+**D. 双人**
+
+- [ ] P2 按 `F2` 或手柄加入；两名玩家血条、武器槽、弹药互不串
+- [ ] P2 倒下显示 `P1/P2 DOWN` 倒计时 + 救援进度；救援成功后恢复
+- [ ] 双人时敌人血量 / 伤害加成生效；结算页显示 `2 PLAYERS ... DEATHS`
+- [ ] 双人改键后对 P2 生效；`RESET BINDS` 恢复默认
+
+**E. 存档与设置**
+
+- [ ] 通关第一关后退出 Play 再进，第二关可选、最快时间仍在
+- [ ] 通关第三关后结局标记写入，主菜单显示 `CAMPAIGN COMPLETE`
+- [ ] 设置页音量滑杆即时生效（Master × Music / SFX），重启后保留
+- [ ] 全屏 / 五档分辨率切换正确，重启后保留；`RESET` 回到 1280 × 720 窗口
+- [ ] 改键后立即生效并持久化；`RESET BINDS` 恢复
+
+**F. 音频**
+
+- [ ] 主菜单 BGM 循环无缝；三关各一首，切换关卡时淡出 / 淡入
+- [ ] 暂停时 BGM duck 到静音但仍继续走，恢复时淡回
+- [ ] 19 个程序化音效（枪声 / 命中 / 爆炸 / 闸门 / Boss 吼 / 死亡 / 拾取）都能听到，无爆音
+
+**G. 字体与美术三档（F3）**
+
+- [ ] Placeholder：PH_ 占位帧 + GGC Press 字体 + UI 纸片皮肤
+- [ ] Final：正式帧（主角 51 / 屠夫 30 / 敌人 64 / 特效 15）+ 同一字体
+- [ ] Procedural：全部回退代码绘制 + Unity 默认字体，不残留半套 PNG / 字体
+- [ ] 三档循环时 HUD / 菜单 / 结算 / 字幕字号与版式不跳变
+- [ ] 过场插画：第一 / 二关任务卡与结局插画全屏 cover，主体不被左侧纸面板遮住
+
+**H. F1 性能面板（本批新增）**
+
+- [ ] F1 出现 `PERF` 面板，五个字段都有读数；再按 F1 只留左下角折叠提示
+- [ ] 第三关满编（33 可破坏物 + 二十波 + 三阶段召唤 + 双人）1080p 下 `FRAME` ≤ 16.7 ms
+- [ ] 静止与战斗中 `GC 0/0/0`，`ALLOC` 接近 0；若出现每秒多次 Gen0，记录数值与场景
+- [ ] `ENT` / `BUL` / `PROP` / `TICK` 与实际敌人、敌弹、可破坏物、固定步计数一致
 
 ---
 
-## 5. 验收清单
-
-### 5.1 自动校验（已完成）
-
-- [x] `ENABLE_INPUT_SYSTEM`：0 error / 0 warning（含 Editor 脚本）
-- [x] `ENABLE_LEGACY_INPUT_MANAGER`：0 error / 0 warning
-- [x] 无输入宏：0 error / 0 warning
-- [x] 125 条无头断言全部通过
-- [x] 第三关构建：33 个可破坏物、四档齐全、9 检查点、闸门与三张背景创建成功
-- [x] 第三关布局：可破坏物与地面、舞台、立柱、柜体无穿插，道具之间不重叠
-- [x] 三关波次生成点均不落在实体几何内（本次修正了 M4 第二关 10 处生成点落在集装箱/货架/拖车内的问题）
-- [x] 第三关波次：20 波全部消费后 Boss 生成，入场带 2 名重装守卫
-- [x] 监守者：3200 HP、62 % / 30 % 两次阶段切换、两次召唤、核心 ×2.5 / 关闭 ×0.7、死亡开门
-- [x] 重装枪手：HP 300、五连发、正面 55 % / 侧后 100 % 伤害
-- [x] 第三关爆炸物连锁：4970 / 5002 相邻油桶连锁爆炸
-- [x] 第三关掉落拾取、双人倒下/救援、检查点推进
-- [x] 暂停：`SetPaused` 冻结并恢复音频
-- [x] 战役流转：菜单 → 第一关 → 第二关 → 第三关 → 结算 → 字幕 → 菜单；三关解锁与最快时间逐段校验
-- [x] 第一/二关回归：19 / 35 个可破坏物、19 / 18 波、2000 / 2400 HP Boss、4320 / 4410 闸门
-
-### 5.2 需要在 Unity 编辑器里目视确认
-
-自动校验只能证明编译与逻辑，下面这些必须打开 `M5_Boot` 按 Play 逐项看：
-
-- [ ] **启动菜单**：三行关卡按钮排版正常；未解锁显示 `LOCKED` 且点击无反应；三关最快时间行不重叠；`1` / `2` / `3` 能分别开局
-- [ ] **第三关三段背景**：百乐门雨棚/舞池吊灯、后台砖墙/灯泡镜/猫道、No.76 木墙/夜景窗/No.76 金印，三段切换处不出现空白或颜色跳变
-- [ ] **比例与色板**：舞台、吧台、化妆台、保险柜与角色 64 u 比例一致；新背景只用既有色板
-- [ ] **可破坏物布局**：33 个木箱/金属柜/砖石墩/油桶不与家具、立柱、楼梯穿插
-- [ ] **平台连通性**：雨棚、舞池包厢、后台猫道、后楼梯、顶层夹层都能通过二段跳到达；没有卡死点
-- [ ] **重装枪手**：铁灰胸甲 + 黄铜弹链可辨认；0.5 s 前摇后五连发；正面打不动、绕后有明显增伤反馈
-- [ ] **监守者外观**：暖黄铜 Boss + 双枪；胸口核心在 `CORE OPEN` 时脉冲发亮、关闭时变铁灰
-- [ ] **监守者行为**：保持距离、点射、二阶段扇形弹幕、近身推击；没有沿用屠夫劈砍或码头主踏地/冲撞
-- [ ] **监守者阶段**：62 % 召唤 2 重装 + 1 猎犬、30 % 召唤 1 重装 + 2 猎犬；阶段提示与血条不重叠
-- [ ] **核心窗口**：HUD `CORE OPEN / CORE SHUT` 与实际承伤倍率一致；核心开启时能明显加快掉血
-- [ ] **结局结算**：`MISSION COMPLETE` 面板排版正常，1.4 s 内不可误触；`ROLL CREDITS` 进入字幕
-- [ ] **字幕页**：滚动不压住标题与底部提示；0.8 s 后可确认；返回菜单后进度保留
-- [ ] **自动存档**：通关第三关后退出 Play 再进入，三关均可选、三个最快时间仍在
-- [ ] **第三关双人**：P2 按 `F2`/手柄加入；倒下、救援、检查点复活正常
-- [ ] **第三关暂停/重绑**：Esc 冻结敌人/子弹/Boss；改键后第三关生效；`RESET BINDS` 恢复
-- [ ] **第三关掉落/爆炸**：打碎木箱/金属柜出现弹药或燃烧瓶；4660/4692、4970/5002 等油桶可连锁
-- [ ] **第三关闸门**：清完 `FINAL WATCH` 后越过 4580，铁栅落下并显示 `ARENA SEALED - DEFEAT THE OVERSEER`；Boss 死后升起
-- [ ] **HUD**：`STAGE 3  PARAMOUNT/BACKSTAGE/HQ`、Boss 名 `THE OVERSEER`、阶段/核心提示不与血条重叠
-- [ ] **镜头**：Boss 战拉远 1.1×，拉远时左右不露出关卡外
-- [ ] **性能**：第三关 33 个可破坏物 + 二十波混编 + 三阶段召唤 + 双人时 1080p 帧率稳定
-
----
-
-## 6. 已知限制
-
-1. **重绑菜单是鼠标驱动的**：手柄可以暂停/继续，但页签和绑定行需要用鼠标点；没有做手柄焦点导航。
-2. **P2 方向键兜底不可重绑**：P2 键盘方案固定为方向键；可重绑的是 P1 键鼠和手柄。
-3. **多手柄共用一套绑定**：`GamepadMap` 不按设备隔离，两个手柄都会驱动 P2。
-4. **暂停只冻结模拟**：闸门升降、掉落物浮动、火焰闪烁仍使用渲染时间；敌人/子弹/伤害/计时完全冻结。
-5. **结算与字幕同样只冻结模拟**：背景粒子、闸门等表现仍可能继续动。
-6. **存档只保存进度**：解锁、三关最快时间与结局标记；不保存关内检查点、玩家血量或武器状态，退出 Play 后重来。
-7. **没有从 M4 存档键迁移**：M4 的 `M4.progress.*` / `M4.binds.*` 不会自动带到 `M5.*`，需要重新通关解锁或重新绑定。
-8. **音效是单声道 2D 占位**：没有 3D 衰减、混音总线；同时爆炸很多时只做 12 路复用。
-9. **粒子上限 240、音效事件上限 64/帧**：极端连锁会丢弃多余粒子/音效，这是有意的性能保护。
-10. **可破坏物上的贴花会悬空**：箱子被打碎后，原本落在箱顶的血迹不会跟随消失。
-11. **Boss 拉远破坏严格像素对齐**：198/180 不是整数倍，Boss 战期间像素会有轻微缩放。
-12. **没有 Unity PlayMode 自动化测试**：本次校验是 .NET 桩编译 + 无头逻辑测试 + 三关探针；渲染、IMGUI、真实 Input System 重绑、音频仍需编辑器目视/手听。
-13. **Boss 场地闸门是单面封锁**：闸门关闭后玩家和敌人都不能通过；没有破门/钥匙路线。
-14. **没有本地化**：HUD、暂停菜单、结算、字幕均为英文占位。
-15. **第三关背景是运行时绘制的单张大贴图**：Paramount 1800×360、HqTop 1800×360、Backstage 1600×360，低端机上会增加一次性创建开销；仍在 Unity 常规纹理预算内。
-16. **字幕不做逐行淡入**：整段按固定速度滚动，只在进入 0.8 s 后开放确认；没有逐字动画。
-
----
-
-## 7. 工程结构（M5 变更）
+## 4. 工程结构
 
 ```text
 Assets/
   Editor/
-    ArtImportRules.cs           # 首次导入把 Resources/Art 设为 Sprite，Point 过滤
-    M5ProjectSetup.cs           # 生成 M5_Boot、加入 Build Settings、兜底检查输入后端
+    ArtImportRules.cs          # 导入规则：Sprite、PPU 4、底边 pivot
+    M5ProjectSetup.cs          # 生成 M5_Boot；M12：启动场景强制置顶 / 启用 / 去重
+    M10UrpSetup.cs             # URP 2D 初始化与报告
+    M10BuildWindows.cs         # Windows x64 构建 + Player Settings / 场景列表校验（M12 命名）
   Scripts/
-    Core/
-      EncounterDirector.cs      # M5：三关独立波次表 + 各自 Boss 触发点；修正第二关 10 处生成点
-      SimEnemy.cs               # M5：HeavyGunner（正面装甲五连发）、Boss3 三阶段 / 核心 / 滑步
-      SimWorld.cs               # M5：Boss3 阶段阈值、召唤、核心受击倍率、重装守卫
-      SimConst.cs               # M5：HeavySize
-      SimProp.cs                # M3：PropTier / PropShape，四档 HP、引信、闪烁
-      SimPickup.cs              # M3：地面掉落物（弹药/燃烧瓶）
-      SimEvents.cs              # M3：SfxId / ParticleKind / 事件结构
-      SimPlayer.cs              # M3：GiveAmmo / GiveMolotov / 携带上限
-      BloodSim.cs               # M3：贴花/血泊/火区按平台高度落地
-      CollisionWorld.cs         # M3：SurfaceTopBelow 向下查询
+    Core/                      # 纯模拟层，60 Hz 固定步，结构体为主
+      SimWorld.cs              # 世界：玩家 / 敌人 / 子弹 / 可破坏物 / 火区 / 事件队列 / Boss 相位
+      SimPlayer.cs             # 玩家：移动 / 武器 / 弹药 / 燃烧瓶 / 倒下救援
+      SimEnemy.cs              # 敌人与三种 Boss（含监守者三阶段 / 核心）
+      EncounterDirector.cs     # 三关波次表
+      CollisionWorld.cs        # 2D 碰撞与向下查询
+      BloodSim.cs / SimProp.cs / SimPickup.cs / SimProjectile.cs / SimEvents.cs / SimConst.cs
+      InputSnapshot.cs / Surface.cs / WeaponDef.cs
     Game/
-      LevelOne.cs               # M4：第一关，19 个可破坏物、闸门 4320
-      LevelTwo.cs               # M4：第二关 5000 u，35 个可破坏物、闸门 4410
-      LevelThree.cs             # M5：第三关 5200 u，33 个可破坏物、闸门 4580
-      LevelBuild.cs             # M5：三关共用的几何/道具/检查点/背景构建 + Stone 立柱
-      ProgressStore.cs          # M5：三关解锁、三关最快时间、结局标记
-      GameRoot.cs               # M5：菜单 / 游戏 / 结算 / 字幕状态机，三关切换
-      Hud.cs                    # M5：三关菜单、结局结算、滚动字幕、核心状态提示
-      M5Bootstrap.cs            # M5：任意场景兜底启动
-      ArenaGateView.cs          # M3：铁栅落下/升起 + 关闭时碰撞
-      PickupView.cs             # M3：弹药箱/燃烧瓶 + 呼吸灯
-      ParticleFx.cs             # M3：池化占位粒子
-      SfxPlayer.cs              # M3：程序化合成 19 个音效
-      InputBindings.cs          # M5：M5.binds.* 绑定存档
-      PauseMenu.cs              # M3：暂停与重绑 IMGUI
-      InputRouter.cs            # M5：确认键 / 1-3 选关键
-      HurtRaysView.cs           # M3：锥形收细动态 Mesh
-      CameraRig.cs              # M4：关卡切换后重新夹取相机范围
-      EnemyView.cs              # M5：重装胸甲/弹链、监守者胸口核心
-      ParallaxCity.cs           # M2：五层视差 + 雨
-      PlayerView.cs / PropView.cs / FxView.cs / BloodView.cs / SpriteFactory.cs
+      GameRoot.cs              # 状态机：菜单 / 关卡 / 结算 / 字幕；M12：全局调试键 + 敌人视图池
+      Hud.cs                   # IMGUI HUD、菜单、结算、字幕；M12：文本缓存 + F1 性能面板
+      LevelOne/Two/Three.cs    # 三关常量 + 几何构建
+      LevelBuild.cs            # 共用地形 / 道具 / 检查点 / 背景
+      PlayerView.cs / EnemyView.cs / PropView.cs / PickupView.cs / ArenaGateView.cs
+      FxView.cs / ParticleFx.cs / BloodView.cs / HurtRaysView.cs
+      ParallaxCity.cs          # 五层视差（M12：同名分区短路）
+      CameraRig.cs / SpriteFactory.cs
+      InputRouter.cs / InputBindings.cs
+      PauseMenu.cs / SettingsPanel.cs / GameSettings.cs
+      SfxPlayer.cs / AudioDirector.cs / MusicPlayer.cs
+      ProgressStore.cs         # 解锁 / 最快时间 / 结局（M12：预建键名）
+      M5Bootstrap.cs           # 任意场景兜底启动
     Art/
-      ArtDraw.cs                # M5：Paramount / Backstage / HqTop 三张背景
-      ArtLibrary.cs / ArtSpec.cs
+      ArtSpec.cs / ArtLibrary.cs / ArtDraw.cs / UiSkin.cs / UiFont.cs
+  Resources/
+    Art/Char|PH|VFX|Weapon|Env|UI|Story|Cover
+    Fonts/GgcPress.ttf
+  Scenes/                      # M5_Boot.unity 首次导入时生成（不入库）
 Tools/
-  gen_placeholder_art.py        # 占位美术生成脚本（可选，工程本身不依赖）
-  gen_final_art.py              # M6：正式美术生成器（角色 145 帧 + 特效 15 帧 + 图集）
-  verify_art_spec.py            # M6：资源规格校验（尺寸/pivot/色板/描边/帧序）
-  preview_layout.py             # 关卡布局预览脚本
+  verify_cs.py                 # 语法 / 引用 / 字面量 / 字体
+  verify_smoke.py              # M12 165 条离线验收断言
+  verify_ui_layout.py          # HUD 版式（含 F1 面板）
+  verify_art_spec.py           # 资源规格
+  verify_aim_grip.py           # 8 向瞄准枪管
+  gen_*.py                     # 美术 / 字体 / 插画生成器（工程运行时不依赖）
+  preview_layout.py            # 关卡布局预览
+ProjectSettings/               # ProjectVersion 2022.3.23f1、M12 Player Settings
 ```
 
 ---
 
-## 8. 交付与提交
+## 5. 已知限制与未修问题
 
-- 分支：`feature/m6-art-p1`
-- 基线：`origin/feature/m5-level3` @ `99fba60`（M6 分支由该提交新建）
-- 交付物：
-  - `M6RunAndGun.zip`（完整工程，含 M6 正式美术；不含 `Library/`、`Temp/`、`obj/`）
-  - 本 README
-  - `Assets/Resources/Art/Char/` 145 张角色帧 + `Assets/Resources/Art/VFX/` 15 帧与图集页
-  - `Tools/gen_final_art.py` / `Tools/verify_art_spec.py`（可复现、可复验）
-- 验收：`python3 Tools/verify_art_spec.py` → `162 files checked, 0 problem(s)`
-- 推送：见本次任务最终报告；若远端拒绝，会附上 `git push` 的原始错误，不反复重试。
+1. **没有 Unity PlayMode 自动化测试**：本批离线证据是静态检查 + 语法树，真编译、IMGUI、Input System 重绑、音频、出包仍需编辑器。
+2. **IMGUI 自身仍会分配**：本次清掉的是我们自己的字符串与 `GUIContent`；Unity IMGUI 内部按控件分配，无法消除。F1 面板的 `ALLOC` 是托管堆差分，含这部分。
+3. **P2 方向键兜底不可重绑**：可重绑的是 P1 键鼠与手柄。
+4. **多手柄共用一套绑定**：两个手柄都会驱动 P2。
+5. **暂停只冻结模拟**：闸门升降、掉落物浮动、火焰闪烁、BGM duck 仍走渲染时间。
+6. **存档只保存进度**：解锁、三关最快时间、结局标记；不保存关内检查点、血量、武器状态。
+7. **没有从 M4 存档键迁移**：`M4.progress.*` / `M4.binds.*` 不会带到 `M5.*`。
+8. **音效是单声道 2D 占位**：12 路复用，无 3D 衰减。
+9. **粒子上限 240 / 音效事件 64 每帧**：极端连锁会丢弃多余事件（有意保护）。
+10. **可破坏物贴花悬空**：箱子打碎后箱顶血迹不跟随消失。
+11. **Boss 拉远破坏严格像素对齐**：198/180 非整数倍。
+12. **闸门是单面封锁**：关闭后玩家与敌人都不能通过，没有破门路线。
+13. **没有本地化**：HUD / 菜单 / 结算 / 字幕均为英文占位。
+14. **第三关背景是运行时绘制的大贴图**：Paramount / HqTop 1800×360、Backstage 1600×360，首次进入有一次创建开销（F1 面板可观测到单帧尖峰）。
+15. **字幕不做逐行淡入**：整段匀速滚动，进入 0.8 s 后才允许确认。
+16. **敌人视图池按 `ArtId` 分组**：池上限等于单关峰值同种敌人数；跨关不清空（无泄漏，但内存不回落）。
+17. **`EditorBuildSettings.asset` 由编辑器生成**：仓库里没有该文件，所以「场景列表正确」只能在编辑器 / CI 的 Unity 里证伪。
+
+---
+
+## 6. 交付与提交
+
+- 分支：`feature/m12-final`
+- 基线：`origin/feature/m11-cutscenes` @ `5f10366`（`main` @ `24f7cc5` 不含它）
+- 交付物：`M12RunAndGun.zip`（完整工程，不含 `Library/`、`Temp/`、`obj/`、`Builds/`、历史 zip）+ 本 README
+- 本批改动：`Hud.cs`、`GameRoot.cs`、`EnemyView.cs`、`ParallaxCity.cs`、`ArtDraw.cs`、`UiSkin.cs`、`ProgressStore.cs`、`PauseMenu.cs`、`M5ProjectSetup.cs`、`M10BuildWindows.cs`、`ProjectSettings.asset`、`Tools/verify_ui_layout.py`、新增 `Tools/verify_smoke.py`
+- 未改动：`Assets/Scripts/Core/`、`LevelOne/Two/Three.cs`、`LevelBuild.cs`、`Assets/Resources/`（玩法、碰撞、资产零改动）
+- 离线验收：§0.6 五条脚本 + tree-sitter 全绿
+- 推送：见本次任务最终报告；若远端拒绝，附原始错误，不反复重试
+
+---
+
+## 7. 里程碑
+
+| 批次 | 内容 |
+| --- | --- |
+| M1 | 单场景斜坡原型 |
+| M2 | 连续关卡、视差、敌人骨架 |
+| M3 | 可破坏物、Boss 闸门、掉落、暂停重绑、程序化音效 |
+| M4 | 第二关（码头 / 仓库 / 装载区） |
+| M5 | 三关战役、第三关百乐门 / No.76、监守者 |
+| M6 | 正式美术 P1（主角 51 帧、屠夫 30 帧、敌人 64 帧、特效 15 帧） |
+| M7 | 美术 P2：特效接入、武器挂件、8 向躯干、spy / ijaspy |
+| M8 | 五层视差分区背景、四档掩体三态、上瞄枪管穿头修复 |
+| M9 | UI 与品牌视觉：纸片 / 月份牌皮肤、主菜单、关卡选择、结算字幕 |
+| M10 | 四段程序化 BGM、统一混音、设置页、URP 2D、Windows 构建 |
+| M11 | 三张月份牌过场插画、GGC Press UI 字体、燃烧瓶手持 / 前摇 |
+| M12 | 性能与 GC 审计（HUD / 分区 / 敌人视图）、F1 性能面板、全局调试键、构建设置不变式、最终验收文档 |

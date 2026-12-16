@@ -15,6 +15,20 @@ namespace M0.Game
         const string EndingKey = "M5.progress.ending";
         const string BestTimePrefix = "M5.progress.bestTime";
 
+        /// <summary>Pre-built best time keys; BuildTime runs inside IMGUI, so no per-call concat.</summary>
+        static readonly string[] BestTimeKeys =
+        {
+            BestTimePrefix + "0",
+            BestTimePrefix + "1",
+            BestTimePrefix + "2",
+            BestTimePrefix + "3"
+        };
+
+        static string BestTimeKey(int level)
+        {
+            return BestTimeKeys[Mathf.Clamp(level, 1, 3)];
+        }
+
         public static bool StageTwoUnlocked
         {
             get { return PlayerPrefs.GetInt(StageTwoKey, 0) == 1; }
@@ -43,7 +57,7 @@ namespace M0.Game
         /// <summary>Best clear in seconds, or zero when the stage has never been finished.</summary>
         public static float BestTime(int level)
         {
-            return PlayerPrefs.GetFloat(BestTimePrefix + Mathf.Clamp(level, 1, 3), 0f);
+            return PlayerPrefs.GetFloat(BestTimeKey(level), 0f);
         }
 
         /// <summary>Called the moment a stage starts, so a quit mid-stage still keeps the unlock.</summary>
@@ -66,7 +80,7 @@ namespace M0.Game
                 return;
             }
 
-            string key = BestTimePrefix + Mathf.Clamp(level, 1, 3);
+            string key = BestTimeKey(level);
             float best = PlayerPrefs.GetFloat(key, 0f);
             if (best > 0f && best <= seconds)
             {
@@ -94,7 +108,7 @@ namespace M0.Game
             PlayerPrefs.DeleteKey(EndingKey);
             for (int level = 1; level <= 3; level++)
             {
-                PlayerPrefs.DeleteKey(BestTimePrefix + level);
+                PlayerPrefs.DeleteKey(BestTimeKey(level));
             }
 
             PlayerPrefs.Save();

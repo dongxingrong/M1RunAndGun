@@ -16,6 +16,7 @@ namespace M0.Game
         readonly Dictionary<SfxId, AudioClip> clips = new Dictionary<SfxId, AudioClip>();
         AudioSource[] voices;
         int cursor;
+        float bus = 1f;
 
         void Awake()
         {
@@ -28,8 +29,42 @@ namespace M0.Game
                 AudioSource source = go.AddComponent<AudioSource>();
                 source.playOnAwake = false;
                 source.spatialBlend = 0f;
-                source.volume = 1f;
+                source.volume = bus;
                 voices[i] = source;
+            }
+        }
+
+        /// <summary>Master x sfx gain from the settings page; ongoing one-shots follow it too.</summary>
+        public void SetBusVolume(float value)
+        {
+            bus = Mathf.Clamp01(value);
+            if (voices == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < voices.Length; i++)
+            {
+                if (voices[i] != null)
+                {
+                    voices[i].volume = bus;
+                }
+            }
+        }
+
+        public void StopAll()
+        {
+            if (voices == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < voices.Length; i++)
+            {
+                if (voices[i] != null)
+                {
+                    voices[i].Stop();
+                }
             }
         }
 

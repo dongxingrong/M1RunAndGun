@@ -14,12 +14,60 @@ namespace M0.Game
     {
         public static void Backdrop(Transform root, string name, float x0, float width, ArtDraw.BackdropZone zone)
         {
+            // L3 zone wall: prefer the 640 x 360 env layer, tile it across the segment, fall back
+            // to the procedurally painted full width wall (M2 look) when the PNG is absent.
+            int order = -840 + ZoneOrder(zone);
+            Sprite tile = ArtLibrary.Env(ArtDraw.EnvKey(zone), "play");
+            if (tile != null)
+            {
+                int count = Mathf.Max(1, Mathf.CeilToInt(width / 640f));
+                for (int i = 0; i < count; i++)
+                {
+                    GameObject part = new GameObject(name + "_" + i);
+                    part.transform.SetParent(root, false);
+                    part.transform.position = new Vector3(x0 + i * 640f, -42f, 0f);
+                    SpriteRenderer sr = part.AddComponent<SpriteRenderer>();
+                    sr.sprite = tile;
+                    sr.sortingOrder = order;
+                }
+
+                return;
+            }
+
             GameObject go = new GameObject(name);
             go.transform.SetParent(root, false);
             go.transform.position = new Vector3(x0, 0f, 0f);
-            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = ArtDraw.ZoneBack(zone, width);
-            sr.sortingOrder = -820;
+            SpriteRenderer legacy = go.AddComponent<SpriteRenderer>();
+            legacy.sprite = ArtDraw.ZoneBack(zone, width);
+            legacy.sortingOrder = order;
+        }
+
+        /// <summary>Draw order of the zone walls: later segments sit above the overflow of earlier ones.</summary>
+        static int ZoneOrder(ArtDraw.BackdropZone zone)
+        {
+            switch (zone)
+            {
+                case ArtDraw.BackdropZone.Alley:
+                    return 0;
+                case ArtDraw.BackdropZone.Street:
+                    return 1;
+                case ArtDraw.BackdropZone.Bar:
+                    return 2;
+                case ArtDraw.BackdropZone.Plaza:
+                    return 3;
+                case ArtDraw.BackdropZone.Docks:
+                    return 4;
+                case ArtDraw.BackdropZone.Warehouse:
+                    return 5;
+                case ArtDraw.BackdropZone.Loading:
+                    return 6;
+                case ArtDraw.BackdropZone.Paramount:
+                    return 7;
+                case ArtDraw.BackdropZone.Backstage:
+                    return 8;
+                default:
+                    return 9;
+            }
         }
 
         public static void Box(Transform root, string name, float cx, float cy, float w, float h, Sprite visual)

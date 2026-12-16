@@ -35,6 +35,8 @@ namespace M0.Game
         SpriteRenderer[] views;
         Sprite disc;
         Sprite star;
+        Sprite[] muzzleFrames;
+        float muzzleU = 1f;
         readonly System.Random rng = new System.Random(9001);
 
         void EnsurePools()
@@ -46,6 +48,13 @@ namespace M0.Game
 
             disc = ArtDraw.Disc();
             star = ArtDraw.Star();
+            muzzleFrames = new[]
+            {
+                ArtLibrary.Vfx("vfx_muzzle_00"),
+                ArtLibrary.Vfx("vfx_muzzle_01"),
+                ArtLibrary.Vfx("vfx_muzzle_02")
+            };
+            muzzleU = muzzleFrames[0] != null ? ArtLibrary.VfxMuzzleU : 1f;
             particles = new Particle[MaxParticles];
             views = new SpriteRenderer[MaxParticles];
             for (int i = 0; i < MaxParticles; i++)
@@ -73,6 +82,32 @@ namespace M0.Game
                     views[i].gameObject.SetActive(false);
                 }
             }
+        }
+
+        void OnEnable()
+        {
+            ArtLibrary.QualityChanged += Rebuild;
+        }
+
+        void OnDisable()
+        {
+            ArtLibrary.QualityChanged -= Rebuild;
+        }
+
+        void Rebuild()
+        {
+            if (particles == null)
+            {
+                return;
+            }
+
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(transform.GetChild(i).gameObject);
+            }
+
+            particles = null;
+            views = null;
         }
 
         public void Consume(IList<ParticleEvent> events)
@@ -306,20 +341,51 @@ namespace M0.Game
                 float t = p.Age / p.Life;
                 SpriteRenderer sr = views[i];
                 sr.gameObject.SetActive(true);
-                sr.sprite = p.Sprite == 1 ? star : disc;
+                bool painted = false;
+                if (p.Sprite == 1)
+                {
+                    Sprite cell = MuzzleFrame(t);
+                    if (cell != null)
+                    {
+                        sr.sprite = cell;
+                        painted = true;
+                    }
+                    else
+                    {
+                        sr.sprite = star;
+                    }
+                }
+                else
+                {
+                    sr.sprite = disc;
+                }
+
                 sr.transform.position = new Vector3(p.Pos.x, p.Pos.y, 0f);
                 sr.transform.rotation = Quaternion.Euler(0f, 0f, p.Rot);
-                float scale = p.Size * (p.Sprite == 2 ? 1f + t * 0.8f : 1f);
+                float size = p.Size * (p.Sprite == 2 ? 1f + t * 0.8f : 1f);
+                float scale = painted ? size / muzzleU : size;
                 sr.transform.localScale = new Vector3(scale, scale, 1f);
                 Color c = p.Color;
                 c.a *= 1f - t;
-                sr.color = c;
+                sr.color = painted ? new Color(1f, 1f, 1f, c.a) : c;
             }
         }
 
         float Rand(float max)
         {
             return (float)rng.NextDouble() * max;
+        }
+
+        /// <summary>Muzzle cell for the current lifetime, null when only the procedural star exists.</summary>
+        Sprite MuzzleFrame(float t)
+        {
+            if (muzzleFrames == null)
+            {
+                return null;
+            }
+
+            int index = Mathf.Clamp(Mathf.FloorToInt(t * muzzleFrames.Length), 0, muzzleFrames.Length - 1);
+            return muzzleFrames[index];
         }
 
         static Vector2 Rotate(Vector2 v, float degrees)

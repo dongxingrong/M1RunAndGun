@@ -80,6 +80,7 @@ namespace M0.Game
             Box(l3, "WallL", -10f, 200f, 20f, 400f, null);
             Box(l3, "WallR", Width + 10f, 200f, 20f, 400f, null);
 
+            Backdrop(l3, "AlleyBack", 0f, StreetX, ArtDraw.BackdropZone.Alley);
             Backdrop(l3, "StreetBack", StreetX, BarX - StreetX, ArtDraw.BackdropZone.Street);
             Backdrop(l3, "BarBack", BarX, PlazaX - BarX, ArtDraw.BackdropZone.Bar);
             Backdrop(l3, "PlazaBack", PlazaX, Width - PlazaX, ArtDraw.BackdropZone.Plaza);
