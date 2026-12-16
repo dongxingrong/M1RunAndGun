@@ -91,7 +91,7 @@ gunSprite.sortingOrder = steepUp ? order - 1 : order + 2;
 
 - 垂直瞄准时 `flipY` 改由 `Facing` 决定（`GunFlip`），让枪身落在头部外侧，而不是压回脸中间。
 - 水平瞄准仍是原来的 `(±4, 34)`、`order + 2`，左右跑射手感不变。
-- 8 方向像素级校验（`Tools/verify_aim_grip.py`）：修复前上瞄有 **1809** 个枪像素落在头部剪影内；修复后 **0 个可见穿插**（90° 仅 6 px 被头部遮挡，45° 为 0–2 px）。预览见 `Docs/ArtPreview/aim8_grip.png`。
+- 8 方向像素级校验（`Tools/verify_aim_grip.py`）：修复前上瞄有 **1809** 个枪像素落在头部剪影内；修复后 **0 个可见穿插**（90° 仅 6 px 被头部遮挡，45° / 135° 为 0 px）。预览见 `Docs/ArtPreview/aim8_grip.png`。
 
 ### 0.5 校验结果
 
