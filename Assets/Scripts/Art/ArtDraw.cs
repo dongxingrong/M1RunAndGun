@@ -15,6 +15,7 @@ namespace M0.Art
         static Sprite splatSprite;
         static Sprite poolSprite;
         static Sprite lightPoolSprite;
+        static Sprite starSprite;
 
         // ------------------------------------------------------------ primitives
 
@@ -485,6 +486,64 @@ namespace M0.Art
             return p.ToSprite(Vector2.zero, 1f, FilterMode.Point);
         }
 
+        /// <summary>T2 metal cover: riveted iron locker with a brass handle and hazard stripe.</summary>
+        public static Sprite MetalPlate(float width, float height)
+        {
+            Painter p = new Painter(Mathf.RoundToInt(width), Mathf.RoundToInt(height));
+            p.Rect(0f, 0f, width, height, ArtSpec.Iron);
+            p.Rect(0f, height - 3f, width, height, Blend(ArtSpec.Iron, ArtSpec.Paper, 0.35f));
+            p.Rect(width * 0.5f - 1f, 0f, width * 0.5f + 1f, height - 3f, ArtSpec.Ink2);
+
+            // rivets: four corners plus the middle seam
+            float[] rx = { 5f, width - 5f, 5f, width - 5f, width * 0.5f };
+            float[] ry = { 5f, 5f, height - 7f, height - 7f, height * 0.5f };
+            for (int i = 0; i < rx.Length; i++)
+            {
+                p.Disc(rx[i] + 1f, ry[i] + 1f, 2.1f, ArtSpec.Ink);
+                p.Disc(rx[i], ry[i], 1.8f, ArtSpec.Brass);
+            }
+
+            p.Rect(width - 11f, height * 0.42f, width - 8f, height * 0.58f, ArtSpec.Brass);
+            p.Rect(2.4f, 2.4f, width - 2.4f, 8f, Blend(ArtSpec.Lantern, ArtSpec.Iron, 0.25f));
+            p.Rect(2.4f, 2.4f, width - 2.4f, 3.4f, ArtSpec.Ink);
+
+            p.Rect(0f, 0f, width, 2.4f, ArtSpec.Ink);
+            p.Rect(0f, height - 2.4f, width, height, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.4f, height, ArtSpec.Ink);
+            p.Rect(width - 2.4f, 0f, width, height, ArtSpec.Ink);
+            return p.ToSprite(Vector2.zero, 1f, FilterMode.Point);
+        }
+
+        /// <summary>T3 masonry block: brick courses, plaster cap and two hairline cracks.</summary>
+        public static Sprite StoneBlock(float width, float height)
+        {
+            Painter p = new Painter(Mathf.RoundToInt(width), Mathf.RoundToInt(height));
+            p.Rect(0f, 0f, width, height, ArtSpec.Brick);
+            p.Rect(0f, height - 4f, width, height, ArtSpec.BrickLt);
+
+            for (float y = 5f; y < height - 6f; y += 9f)
+            {
+                p.Rect(0f, y, width, y + 1.2f, ArtSpec.BrickDk);
+                float offset = ((int)(y / 9f)) % 2 == 0 ? 0f : 12f;
+                for (float x = offset; x < width; x += 24f)
+                {
+                    p.Rect(x, y, x + 1.2f, y + 9f, ArtSpec.BrickDk);
+                }
+            }
+
+            // chipped corner and cracks keep the silhouette readable at 64 u
+            p.Rect(0f, 0f, 7f, 7f, Blend(ArtSpec.Brick, ArtSpec.Ink, 0.35f));
+            p.Rect(width * 0.62f, height * 0.36f, width * 0.62f + 1.4f, height * 0.62f, ArtSpec.Ink2);
+            p.Rect(width * 0.30f, height * 0.52f, width * 0.30f + 9f, height * 0.52f + 1.2f, ArtSpec.Ink2);
+            p.Rect(width * 0.62f, height * 0.80f, width * 0.62f + 8f, height * 0.80f + 1.2f, ArtSpec.Ink2);
+
+            p.Rect(0f, 0f, width, 2.4f, ArtSpec.Ink);
+            p.Rect(0f, height - 2.4f, width, height, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.4f, height, ArtSpec.Ink);
+            p.Rect(width - 2.4f, 0f, width, height, ArtSpec.Ink);
+            return p.ToSprite(Vector2.zero, 1f, FilterMode.Point);
+        }
+
         /// <summary>Molotov bottle used by the thrown projectile view (16 x 24 u).</summary>
         public static Sprite Molotov()
         {
@@ -498,6 +557,49 @@ namespace M0.Art
             p.Rect(13f, 0f, 16f, 16f, ArtSpec.Ink);
             p.Rect(3f, 0f, 13f, 2f, ArtSpec.Ink);
             return p.ToSprite(new Vector2(0.5f, 0f), 1f, FilterMode.Point);
+        }
+
+        /// <summary>Ammo drop: olive box, brass rounds, ink contour. 18 x 14 u.</summary>
+        public static Sprite AmmoBox()
+        {
+            Painter p = new Painter(18, 14);
+            p.Clear(new Color(0f, 0f, 0f, 0f));
+            p.Rect(0f, 0f, 18f, 14f, ArtSpec.SpyBase);
+            p.Rect(0f, 11f, 18f, 14f, ArtSpec.SpyLt);
+            p.Rect(0f, 6f, 18f, 7.4f, ArtSpec.Ink2);
+
+            // three rifle rounds poking out of the lid
+            for (int i = 0; i < 3; i++)
+            {
+                float x = 4f + i * 4f;
+                p.Rect(x, 9f, x + 2.2f, 13f, ArtSpec.Brass);
+                p.Disc(x + 1.1f, 13f, 1.1f, ArtSpec.Lamp);
+            }
+
+            p.Rect(0f, 0f, 18f, 2.2f, ArtSpec.Ink);
+            p.Rect(0f, 11.8f, 18f, 14f, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.2f, 14f, ArtSpec.Ink);
+            p.Rect(15.8f, 0f, 18f, 14f, ArtSpec.Ink);
+            return p.ToSprite(new Vector2(0.5f, 0f), 1f, FilterMode.Point);
+        }
+
+        /// <summary>Four point star used for muzzle flash particles.</summary>
+        public static Sprite Star()
+        {
+            if (starSprite != null)
+            {
+                return starSprite;
+            }
+
+            Painter p = new Painter(64, 64);
+            Color hot = ArtSpec.WhiteHot;
+            p.Capsule(4f, 32f, 60f, 32f, 7f, hot);
+            p.Capsule(32f, 4f, 32f, 60f, 5f, hot);
+            p.Capsule(14f, 14f, 50f, 50f, 2.2f, hot);
+            p.Capsule(50f, 14f, 14f, 50f, 2.2f, hot);
+            p.Disc(32f, 32f, 6f, ArtSpec.Lamp);
+            starSprite = p.ToSprite(new Vector2(0.5f, 0.5f), 8f, FilterMode.Point);
+            return starSprite;
         }
 
         // ------------------------------------------------------------ zone backdrops

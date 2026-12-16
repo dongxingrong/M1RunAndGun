@@ -33,6 +33,9 @@ namespace M0.Sim
         public readonly List<ExplosionFx> Explosions = new List<ExplosionFx>();
         public readonly List<Tracer> Tracers = new List<Tracer>();
         public readonly List<Spark> Sparks = new List<Spark>();
+        public readonly List<SimPickup> Pickups = new List<SimPickup>();
+        public readonly List<SfxEvent> SfxEvents = new List<SfxEvent>();
+        public readonly List<ParticleEvent> ParticleEvents = new List<ParticleEvent>();
         public readonly BloodSystem Blood = new BloodSystem();
         public readonly EncounterDirector Director = new EncounterDirector();
 
@@ -60,6 +63,20 @@ namespace M0.Sim
         public bool BossDefeated;
         public float WipeT;
 
+        // M3 boss arena gate and pickup feedback.
+        public float GateX;
+        public bool GateTriggered;
+        public bool GateClosed;
+        public bool GateOpened;
+        public string GateToast = "";
+        public float GateToastT;
+        public string PickupPrompt = "";
+        public float PickupPromptT;
+        public string PickupToast = "";
+        public float PickupToastT;
+        public int PickupsDropped;
+        public int PickupsTaken;
+
         float[] checkpoints = new float[0];
         readonly System.Random rng = new System.Random(31337);
 
@@ -68,6 +85,13 @@ namespace M0.Sim
             Bounds = bounds;
             Checkpoint = new Vector2(bounds.xMin + 70f, 0.01f);
             WaveTotal = Director.TotalWaves;
+            Blood.Collision = Collision;
+        }
+
+        /// <summary>Enables the butcher arena gate at the given x. Zero disables it.</summary>
+        public void SetArenaGate(float x)
+        {
+            GateX = x;
         }
 
         public void SetCheckpoints(float[] xs)
@@ -87,6 +111,7 @@ namespace M0.Sim
             Ticks++;
             RunTime += dt;
             CheckpointToastT = Mathf.Max(0f, CheckpointToastT - dt);
+            GateToastT = Mathf.Max(0f, GateToastT - dt);
             WaveNumber = Director.WaveNumber;
             WaveTotal = Director.TotalWaves;
 
@@ -97,6 +122,8 @@ namespace M0.Sim
             TickBottles(dt);
             TickFires(dt);
             TickProps(dt);
+            TickPickups(dt);
+            TickGate();
             TickCoop(dt);
             TickCheckpoints();
 
@@ -169,6 +196,40 @@ namespace M0.Sim
         public void Shake(float time)
         {
             ShakeT = Mathf.Max(ShakeT, time);
+        }
+
+        public void EmitSfx(SfxId id, Vector2 pos, float volume)
+        {
+            if (SfxEvents.Count >= 64)
+            {
+                return;
+            }
+
+            SfxEvents.Add(new SfxEvent { Id = id, Pos = pos, Volume = volume });
+        }
+
+        public void EmitParticles(ParticleKind kind, Vector2 pos, Vector2 dir, int count, float scale)
+        {
+            if (ParticleEvents.Count >= 48)
+            {
+                return;
+            }
+
+            ParticleEvents.Add(new ParticleEvent
+            {
+                Kind = kind,
+                Pos = pos,
+                Dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up,
+                Count = count,
+                Scale = scale
+            });
+        }
+
+        /// <summary>Called by GameRoot after the presentation consumed this frame's events.</summary>
+        public void ClearEvents()
+        {
+            SfxEvents.Clear();
+            ParticleEvents.Clear();
         }
 
         void TickPlayers(float dt, IList<InputSnapshot> inputs)
@@ -266,14 +327,17 @@ namespace M0.Sim
 
         void AddFire(Vector2 at)
         {
-            Fires.Add(new FireZone(new Vector2(at.x, Blood.GroundY),
+            float ground = Blood.GroundHeight(at.x, at.y + 2f);
+            Fires.Add(new FireZone(new Vector2(at.x, ground),
                 WeaponTable.FireRadius, WeaponTable.FireLife, WeaponTable.FireDps));
             Shake(0.12f);
+            EmitSfx(SfxId.MolotovBreak, at, 0.6f);
+            EmitParticles(ParticleKind.Splash, new Vector2(at.x, ground + 6f), Vector2.up, 10, 1f);
             for (int i = 0; i < 5; i++)
             {
                 Sparks.Add(new Spark
                 {
-                    Pos = new Vector2(at.x + ((float)rng.NextDouble() - 0.5f) * 40f, Blood.GroundY + 6f),
+                    Pos = new Vector2(at.x + ((float)rng.NextDouble() - 0.5f) * 40f, ground + 6f),
                     Life = 0.25f + (float)rng.NextDouble() * 0.2f,
                     Size = 7f
                 });
@@ -307,7 +371,7 @@ namespace M0.Sim
                 for (int p = 0; p < Props.Count; p++)
                 {
                     SimProp prop = Props[p];
-                    if (prop.IsBarrel && !prop.Broken
+                    if (prop.IsExplosive && !prop.Broken && !prop.FuseLit
                         && Mathf.Abs(prop.Pos.x - fire.Pos.x) <= fire.Radius + prop.Size.x * 0.5f)
                     {
                         prop.Ignite(0.25f);
@@ -338,6 +402,275 @@ namespace M0.Sim
                     Explode(new Vector2(prop.Pos.x, prop.Pos.y + prop.Size.y * 0.5f),
                         FxConst.BarrelRadius, FxConst.BarrelDamage, prop);
                 }
+            }
+        }
+
+        void TickPickups(float dt)
+        {
+            PickupPromptT = Mathf.Max(0f, PickupPromptT - dt);
+            PickupToastT = Mathf.Max(0f, PickupToastT - dt);
+
+            for (int i = Pickups.Count - 1; i >= 0; i--)
+            {
+                SimPickup pickup = Pickups[i];
+                pickup.Age += dt;
+                pickup.Life -= dt;
+
+                if (!pickup.Landed)
+                {
+                    pickup.Vel.y -= FxConst.DropGravity * dt;
+                    pickup.Pos += pickup.Vel * dt;
+                    float ground = Blood.GroundHeight(pickup.Pos.x, pickup.Pos.y);
+                    if (pickup.Pos.y <= ground)
+                    {
+                        pickup.Pos = new Vector2(pickup.Pos.x, ground);
+                        pickup.Vel = Vector2.zero;
+                        pickup.Landed = true;
+                    }
+                }
+
+                bool remove = pickup.Life <= 0f;
+
+                if (!remove)
+                {
+                    for (int p = 0; p < Players.Count; p++)
+                    {
+                        SimPlayer player = Players[p];
+                        if (!player.Active)
+                        {
+                            continue;
+                        }
+
+                        float dx = Mathf.Abs(player.Pos.x - pickup.Pos.x);
+                        float dy = Mathf.Abs(player.Pos.y - pickup.Pos.y);
+                        if (dx > SimConst.PickupRadius || dy > 56f)
+                        {
+                            continue;
+                        }
+
+                        bool canTake = pickup.Kind == PickupKind.Ammo ? player.CanTakeAmmo : player.CanTakeMolotov;
+                        PickupPrompt = (pickup.Kind == PickupKind.Ammo ? "AMMO" : "MOLOTOV")
+                                       + (canTake ? "  -  AUTO PICKUP" : "  FULL");
+                        PickupPromptT = SimConst.PickupPromptTime;
+                        if (!canTake)
+                        {
+                            continue;
+                        }
+
+                        if (pickup.Kind == PickupKind.Ammo)
+                        {
+                            int gained = player.GiveAmmo(SimConst.PickupAmmoFraction);
+                            PickupToast = "+" + gained + " AMMO";
+                            EmitSfx(SfxId.PickupAmmo, pickup.Pos, 0.45f);
+                        }
+                        else
+                        {
+                            player.GiveMolotov();
+                            PickupToast = "+1 MOLOTOV";
+                            EmitSfx(SfxId.PickupMolotov, pickup.Pos, 0.45f);
+                        }
+
+                        PickupToastT = SimConst.PickupToastTime;
+                        PickupsTaken++;
+                        remove = true;
+                        break;
+                    }
+                }
+
+                if (remove)
+                {
+                    Pickups.RemoveAt(i);
+                }
+            }
+
+            if (PickupPromptT <= 0f)
+            {
+                PickupPrompt = "";
+            }
+        }
+
+        /// <summary>
+        /// Arena lockdown: once the whole living party is past the gate it slams shut. The butcher
+        /// death is the only key, so the fight can never be skipped by walking back out.
+        /// </summary>
+        void TickGate()
+        {
+            if (GateX <= 0f)
+            {
+                return;
+            }
+
+            if (!GateTriggered)
+            {
+                bool any = false;
+                bool allPast = true;
+                for (int i = 0; i < Players.Count; i++)
+                {
+                    if (!Players[i].Active)
+                    {
+                        continue;
+                    }
+
+                    any = true;
+                    if (Players[i].Pos.x < GateX + SimConst.GateCloseMargin)
+                    {
+                        allPast = false;
+                    }
+                }
+
+                if (any && allPast && AliveMookCount() == 0)
+                {
+                    GateTriggered = true;
+                    GateClosed = true;
+                    GateToast = "ARENA SEALED  -  DEFEAT THE BUTCHER";
+                    GateToastT = SimConst.GateToastTime;
+                    EmitSfx(SfxId.GateSlam, new Vector2(GateX, 60f), 0.9f);
+                    EmitParticles(ParticleKind.Dust, new Vector2(GateX, 4f), Vector2.up, 12, 1.2f);
+                    Shake(0.35f);
+                }
+
+                return;
+            }
+
+            if (GateClosed && BossDefeated)
+            {
+                GateClosed = false;
+                GateOpened = true;
+                GateToast = "GATE OPEN";
+                GateToastT = SimConst.GateToastTime;
+                EmitSfx(SfxId.GateOpen, new Vector2(GateX, 60f), 0.8f);
+                EmitParticles(ParticleKind.Dust, new Vector2(GateX, 4f), Vector2.up, 16, 1.4f);
+            }
+        }
+
+        public void SpawnPickup(PickupKind kind, Vector2 at)
+        {
+            if (Pickups.Count >= 40)
+            {
+                return;
+            }
+
+            Vector2 vel = new Vector2(((float)rng.NextDouble() - 0.5f) * 130f, 150f + (float)rng.NextDouble() * 90f);
+            Pickups.Add(new SimPickup(kind, at, vel));
+        }
+
+        /// <summary>Enemy drop table: 22 % ammo, 8 % molotov, the butcher always leaves a cache.</summary>
+        public void DropFromEnemy(SimEnemy enemy)
+        {
+            Vector2 at = new Vector2(enemy.Pos.x, enemy.Pos.y + enemy.Size.y * 0.55f);
+            if (enemy.IsBoss)
+            {
+                SpawnPickup(PickupKind.Ammo, at);
+                SpawnPickup(PickupKind.Ammo, at + new Vector2(26f, 0f));
+                SpawnPickup(PickupKind.Molotov, at + new Vector2(-26f, 0f));
+                SpawnPickup(PickupKind.Molotov, at + new Vector2(52f, 0f));
+                return;
+            }
+
+            double roll = rng.NextDouble();
+            if (roll < SimConst.EnemyAmmoChance)
+            {
+                SpawnPickup(PickupKind.Ammo, at);
+            }
+            else if (roll < SimConst.EnemyAmmoChance + SimConst.EnemyMolotovChance)
+            {
+                SpawnPickup(PickupKind.Molotov, at);
+            }
+        }
+
+        /// <summary>Cover drop table, scaled by tier. Explosive drums never drop loot.</summary>
+        public void DropFromProp(SimProp prop)
+        {
+            if (prop.DropRolled || prop.IsExplosive)
+            {
+                return;
+            }
+
+            prop.DropRolled = true;
+            Vector2 at = new Vector2(prop.Pos.x, prop.Pos.y + prop.Size.y * 0.6f);
+
+            float ammoChance;
+            float molotovChance;
+            switch (prop.Tier)
+            {
+                case PropTier.Metal:
+                    ammoChance = SimConst.MetalAmmoChance;
+                    molotovChance = SimConst.MetalMolotovChance;
+                    break;
+                case PropTier.Masonry:
+                    ammoChance = SimConst.MasonryAmmoChance;
+                    molotovChance = SimConst.MasonryMolotovChance;
+                    break;
+                default:
+                    ammoChance = SimConst.WoodAmmoChance;
+                    molotovChance = SimConst.WoodMolotovChance;
+                    break;
+            }
+
+            double roll = rng.NextDouble();
+            if (roll < ammoChance)
+            {
+                SpawnPickup(PickupKind.Ammo, at);
+            }
+            else if (roll < ammoChance + molotovChance)
+            {
+                SpawnPickup(PickupKind.Molotov, at);
+            }
+        }
+
+        /// <summary>Single damage entry for every prop so materials always read the same way.</summary>
+        public bool DamageProp(SimProp prop, float amount, Vector2 dir, Vector2 hitPoint)
+        {
+            bool destroyed = prop.ApplyDamage(amount);
+            EmitMaterialHit(prop.Tier, hitPoint, dir);
+            if (destroyed)
+            {
+                if (prop.IsExplosive)
+                {
+                    EmitSfx(SfxId.ImpactMetal, hitPoint, 0.6f);
+                    EmitParticles(ParticleKind.ImpactMetal, hitPoint, dir, 8, 1.2f);
+                }
+                else
+                {
+                    EmitParticles(BreakParticles(prop.Tier), hitPoint, dir, 14, 1.4f);
+                    EmitSfx(SfxId.Impact, hitPoint, 0.55f);
+                    DropFromProp(prop);
+                }
+            }
+
+            return destroyed;
+        }
+
+        static ParticleKind BreakParticles(PropTier tier)
+        {
+            if (tier == PropTier.Metal)
+            {
+                return ParticleKind.ImpactMetal;
+            }
+
+            return tier == PropTier.Masonry ? ParticleKind.ImpactStone : ParticleKind.ImpactWood;
+        }
+
+        void EmitMaterialHit(PropTier tier, Vector2 at, Vector2 dir)
+        {
+            switch (tier)
+            {
+                case PropTier.Metal:
+                    EmitParticles(ParticleKind.ImpactMetal, at, dir, 7, 0.9f);
+                    EmitSfx(SfxId.ImpactMetal, at, 0.4f);
+                    break;
+                case PropTier.Masonry:
+                    EmitParticles(ParticleKind.ImpactStone, at, dir, 6, 1f);
+                    EmitSfx(SfxId.ImpactStone, at, 0.4f);
+                    break;
+                case PropTier.Explosive:
+                    EmitParticles(ParticleKind.ImpactMetal, at, dir, 5, 0.8f);
+                    EmitSfx(SfxId.ImpactMetal, at, 0.35f);
+                    break;
+                default:
+                    EmitParticles(ParticleKind.ImpactWood, at, dir, 6, 0.9f);
+                    EmitSfx(SfxId.Impact, at, 0.35f);
+                    break;
             }
         }
 
@@ -496,6 +829,13 @@ namespace M0.Sim
                              + new Vector2(0f, player.Size.y * 0.62f)
                              + player.Aim * (player.Size.x * 0.55f + 0.08f);
 
+            SfxId shot = def.Id == WeaponId.Shotgun
+                ? SfxId.Shotgun
+                : def.Id == WeaponId.Thompson ? SfxId.Thompson : SfxId.Pistol;
+            EmitSfx(shot, muzzle, def.Id == WeaponId.Shotgun ? 0.75f : 0.55f);
+            EmitParticles(ParticleKind.Muzzle, muzzle, player.Aim, def.Id == WeaponId.Shotgun ? 9 : 5,
+                def.Id == WeaponId.Shotgun ? 1.5f : 1f);
+
             for (int pellet = 0; pellet < def.Pellets; pellet++)
             {
                 Vector2 aim = def.SpreadDeg > 0f ? Rotate(player.Aim, ((float)rng.NextDouble() * 2f - 1f) * def.SpreadDeg) : player.Aim;
@@ -549,12 +889,14 @@ namespace M0.Sim
                 {
                     Blood.Spray(hitPoint, aim);
                     DamageEnemy(target, def.Damage, aim, hitPoint, false);
+                    EmitParticles(ParticleKind.ImpactFlesh, hitPoint, aim, 5, 0.8f);
+                    EmitSfx(SfxId.Impact, hitPoint, 0.3f);
                     Sparks.Add(new Spark { Pos = hitPoint, Life = 0.18f, Size = 5f });
                     end = hitPoint;
                 }
                 else if (prop != null)
                 {
-                    bool destroyed = prop.ApplyDamage(def.Damage);
+                    bool destroyed = DamageProp(prop, def.Damage, aim, hitPoint);
                     Sparks.Add(new Spark
                     {
                         Pos = hitPoint,
@@ -608,7 +950,15 @@ namespace M0.Sim
                     BossDefeated = true;
                     BossActive = false;
                     Shake(0.6f);
+                    EmitSfx(SfxId.BossDown, enemy.Pos, 1f);
+                    EmitParticles(ParticleKind.Dust, new Vector2(enemy.Pos.x, Blood.GroundY), Vector2.up, 18, 1.6f);
                 }
+                else
+                {
+                    EmitSfx(SfxId.EnemyDeath, enemy.Pos, 0.35f);
+                }
+
+                DropFromEnemy(enemy);
             }
             else if (enemy.IsBoss && enemy.Phase == 1 && enemy.Hp <= enemy.MaxHp * 0.55f)
             {
@@ -621,6 +971,8 @@ namespace M0.Sim
             boss.Phase = 2;
             boss.StunT = 1.1f;
             Shake(0.5f);
+            EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
+            EmitParticles(ParticleKind.Dust, new Vector2(boss.Pos.x, Blood.GroundY), Vector2.up, 14, 1.4f);
             SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 8f, 0.02f));
             SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x + 30f, 0.02f));
         }
@@ -638,6 +990,9 @@ namespace M0.Sim
             {
                 HurtFlash = FxConst.HurtRayTime;
                 Shake(0.08f);
+                EmitSfx(SfxId.Hurt, player.Pos, 0.6f);
+                EmitParticles(ParticleKind.ImpactFlesh,
+                    new Vector2(player.Pos.x, player.Pos.y + player.Size.y * 0.55f), Vector2.up, 4, 0.8f);
             }
         }
 
@@ -664,11 +1019,14 @@ namespace M0.Sim
             SpawnEnemy(EnemyKind.Thrall, new Vector2(4560f, 0.02f));
             SpawnEnemy(EnemyKind.Thrall, new Vector2(4950f, 0.02f));
             Shake(0.4f);
+            EmitSfx(SfxId.BossRoar, Boss.Pos, 1f);
         }
 
         public void BossWallCrash(SimEnemy boss)
         {
             Shake(0.35f);
+            EmitSfx(SfxId.ImpactStone, boss.Pos, 0.8f);
+            EmitParticles(ParticleKind.ImpactStone, new Vector2(boss.Pos.x, boss.Pos.y + 30f), Vector2.up, 12, 1.3f);
             for (int i = 0; i < 8; i++)
             {
                 Sparks.Add(new Spark
@@ -698,6 +1056,7 @@ namespace M0.Sim
         public void ThrowMolotov(SimPlayer player)
         {
             Vector2 origin = player.Pos + new Vector2(player.Facing * 8f, player.Size.y * 0.7f);
+            EmitSfx(SfxId.MolotovThrow, origin, 0.4f);
             Bottles.Add(new SimBottle
             {
                 Pos = origin,
@@ -717,6 +1076,8 @@ namespace M0.Sim
                 Age = 0f
             });
             Shake(0.24f);
+            EmitSfx(SfxId.Explosion, center, 0.95f);
+            EmitParticles(ParticleKind.Explosion, center, Vector2.up, 18, 1.6f);
 
             for (int i = 0; i < Enemies.Count; i++)
             {
@@ -766,13 +1127,14 @@ namespace M0.Sim
                     continue;
                 }
 
-                if (prop.IsBarrel)
+                float falloff = 1f - 0.55f * (d / radius);
+                if (prop.IsExplosive)
                 {
                     prop.Ignite(FxConst.BarrelFuse + d * 0.0012f);
                 }
                 else
                 {
-                    prop.ApplyDamage(damage);
+                    DamageProp(prop, damage * falloff, (target - center).normalized, target);
                 }
             }
         }
@@ -820,6 +1182,21 @@ namespace M0.Sim
             for (int i = 0; i < Enemies.Count; i++)
             {
                 if (Enemies[i].Alive)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>Living mooks only; the butcher never blocks the arena gate from sealing.</summary>
+        public int AliveMookCount()
+        {
+            int count = 0;
+            for (int i = 0; i < Enemies.Count; i++)
+            {
+                if (Enemies[i].Alive && !Enemies[i].IsBoss)
                 {
                     count++;
                 }

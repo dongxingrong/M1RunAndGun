@@ -35,6 +35,8 @@ namespace M0.Game
                 white = Texture2D.whiteTexture;
             }
 
+            GUI.depth = 0;
+
             float scale = Screen.height / ArtSpec.CanvasH;
             if (title == null || Mathf.Abs(scale - s) > 0.001f)
             {
@@ -53,6 +55,8 @@ namespace M0.Game
             DrawStatus();
             DrawBossBar();
             DrawCheckpoint();
+            DrawPickupFeedback();
+            DrawGateToast();
             DrawDowned();
             DrawJoinHint();
             DrawVictory();
@@ -262,6 +266,42 @@ namespace M0.Game
             GUI.Label(U(224f, 99f, 196f, 18f, s), "CHECKPOINT   -   AMMO RESUPPLIED", body);
         }
 
+        void DrawPickupFeedback()
+        {
+            SimWorld world = Root.World;
+            if (world == null)
+            {
+                return;
+            }
+
+            if (world.PickupToastT > 0f && world.PickupToast.Length > 0)
+            {
+                Rect panel = U(232f, 16f, 176f, 22f, s);
+                PaperPanel(panel);
+                GUI.Label(U(240f, 20f, 162f, 16f, s), world.PickupToast, body);
+            }
+
+            if (world.PickupPromptT > 0f && world.PickupPrompt.Length > 0)
+            {
+                Rect panel = U(196f, 218f, 248f, 22f, s);
+                PaperPanel(panel);
+                GUI.Label(U(204f, 222f, 234f, 16f, s), world.PickupPrompt, small);
+            }
+        }
+
+        void DrawGateToast()
+        {
+            SimWorld world = Root.World;
+            if (world == null || world.GateToastT <= 0f || world.GateToast.Length == 0)
+            {
+                return;
+            }
+
+            Rect panel = U(200f, 46f, 214f, 22f, s);
+            PaperPanel(panel);
+            GUI.Label(U(207f, 50f, 202f, 16f, s), world.GateToast, small);
+        }
+
         void DrawDowned()
         {
             SimWorld world = Root.World;
@@ -317,7 +357,7 @@ namespace M0.Game
             GUI.Label(U(180f, 157f, 280f, 22f, s), "BUTCHER DOWN", title);
             GUI.Label(U(180f, 177f, 280f, 16f, s),
                 "TIME " + Clock(world.RunTime) + "   DEATHS " + TotalDeaths(), small);
-            GUI.Label(U(180f, 193f, 280f, 16f, s), "F1 HELP   F3 ART   F2 CO-OP", small);
+            GUI.Label(U(180f, 193f, 280f, 16f, s), "F1 HELP   F3 ART   ESC PAUSE", small);
         }
 
         int TotalDeaths()
@@ -338,7 +378,7 @@ namespace M0.Game
 
             float x = ArtSpec.SafeEdge + 8f;
             float y = ArtSpec.CanvasH - ArtSpec.SafeEdge - 44f;
-            GUI.Label(U(x, y, 320f, 14f, s), "P1  A/D run  SPACE jump x2  SHIFT dash  CTRL roll", small);
+            GUI.Label(U(x, y, 320f, 14f, s), "P1  A/D run  SPACE jump x2  SHIFT dash  CTRL roll  ESC pause", small);
             GUI.Label(U(x, y + 13f, 320f, 14f, s), "    1/2/3 weapon  R reload  G molotov  MOUSE aim/fire", small);
             GUI.Label(U(x, y + 26f, 320f, 14f, s), "P2  F2 join  ARROWS aim  ENTER fire  NUMPAD 1-3 / . / 0", small);
         }

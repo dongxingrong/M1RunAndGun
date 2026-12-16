@@ -223,6 +223,55 @@ namespace M0.Sim
             Molotovs = Mathf.Min(WeaponTable.MolotovMax, Molotovs + 1);
         }
 
+        public bool CanTakeAmmo
+        {
+            get
+            {
+                for (int i = 0; i < Slots.Length; i++)
+                {
+                    if (Slots[i].Reserve < Slots[i].Def.ReserveMax)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        public bool CanTakeMolotov
+        {
+            get { return Molotovs < WeaponTable.MolotovMax; }
+        }
+
+        /// <summary>Adds a fraction of each gun's reserve maximum, clamped by the carry cap.</summary>
+        public int GiveAmmo(float fraction)
+        {
+            int gained = 0;
+            for (int i = 0; i < Slots.Length; i++)
+            {
+                WeaponSlot slot = Slots[i];
+                int amount = Mathf.Max(1, Mathf.CeilToInt(slot.Def.ReserveMax * fraction));
+                int next = Mathf.Min(slot.Def.ReserveMax, slot.Reserve + amount);
+                gained += next - slot.Reserve;
+                slot.Reserve = next;
+                Slots[i] = slot;
+            }
+
+            return gained;
+        }
+
+        public bool GiveMolotov()
+        {
+            if (Molotovs >= WeaponTable.MolotovMax)
+            {
+                return false;
+            }
+
+            Molotovs++;
+            return true;
+        }
+
         public void SelectSlot(int index)
         {
             if (index < 0 || index >= Slots.Length || index == SlotIndex)
@@ -456,7 +505,12 @@ namespace M0.Sim
 
             if (input.ReloadPressed)
             {
+                float before = ReloadT;
                 StartReload();
+                if (ReloadT > before)
+                {
+                    world.EmitSfx(SfxId.Reload, Pos, 0.35f);
+                }
             }
 
             if (input.MolotovPressed && Molotovs > 0 && MolotovCd <= 0f)
@@ -482,6 +536,7 @@ namespace M0.Sim
             {
                 if (input.FirePressed)
                 {
+                    world.EmitSfx(SfxId.DryFire, Pos, 0.4f);
                     StartReload();
                 }
 

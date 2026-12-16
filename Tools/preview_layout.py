@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Offline layout preview for the M2 slice (no Unity available in the build environment).
+"""Offline layout preview for the M3 slice (no Unity available in the build environment).
 
-Draws the same numbers used by Assets/Scripts/Game/LevelM2.cs and Core/EncounterDirector.cs in
+Draws the same numbers used by Assets/Scripts/Game/LevelM3.cs and Core/EncounterDirector.cs in
 design space (640x360 camera window, ground at design y = 318), so zone lengths, platform
-reachability, checkpoint spacing and spawn positions can be eyeballed before opening the editor.
+reachability, checkpoint spacing, the arena gate and spawn positions can be eyeballed before
+opening the editor.
 
-Output: /tmp/preview_m2.png (5100 x 360 design units, 1 px = 1 u)
+Output: /tmp/preview_m3.png (5100 x 360 design units, 1 px = 1 u)
 """
 
 import os
@@ -93,9 +94,17 @@ for cx, cy, w, h in SOLIDS:
     rect(cx - w / 2, design(cy + h / 2), cx + w / 2, design(cy - h / 2), WOOD)
     frame(cx - w / 2, design(cy + h / 2), cx + w / 2, design(cy - h / 2), INK)
 
-CRATES = [(580, 60, 40), (1165, 60, 40), (2510, 60, 40), (3300, 60, 40), (4050, 60, 40), (4700, 60, 40)]
+CRATES = [(580, 60, 40), (1165, 60, 40), (3300, 60, 40), (3540, 60, 40)]
 for cx, w, h in CRATES:
     rect(cx - w / 2, design(h), cx + w / 2, design(0), WOOD)
+    frame(cx - w / 2, design(h), cx + w / 2, design(0), INK)
+
+for cx, w, h in ((2210, 54, 46), (2555, 54, 46), (4050, 54, 46)):
+    rect(cx - w / 2, design(h), cx + w / 2, design(0), IRON)
+    frame(cx - w / 2, design(h), cx + w / 2, design(0), INK)
+
+for cx, w, h in ((3780, 60, 52), (4700, 64, 56)):
+    rect(cx - w / 2, design(h), cx + w / 2, design(0), BRICK)
     frame(cx - w / 2, design(h), cx + w / 2, design(0), INK)
 
 BARRELS = [1460, 1492, 1524, 2450, 2482, 2705, 2737, 4610, 4642, 4985]
@@ -104,8 +113,14 @@ for cx in BARRELS:
     rect(cx - 13, design(30), cx + 13, design(26), CRIMSON)
     frame(cx - 13, design(36), cx + 13, design(0), INK)
 
+# arena portcullis at x=4320
+rect(4292, design(330), 4348, design(0), IRON)
+frame(4292, design(330), 4348, design(0), GOLD)
+for bx in range(4300, 4345, 9):
+    rect(bx, design(330), bx + 3, design(0), INK)
+
 # checkpoints
-for i, x in enumerate((70, 1330, 2740, 3940, 4210)):
+for i, x in enumerate((70, 1330, 2740, 3940, 4210, 4364)):
     rect(x - 20, design(4), x + 20, design(0), GOLD if i else CRIMSON)
     rect(x + 18, design(52), x + 21, design(0), INK)
     rect(x + 21, design(52), x + 47, design(38), GOLD if i else CRIMSON)
@@ -137,5 +152,5 @@ for x, tag in SPAWNS:
 # player start
 rect(70 - 10, design(56), 70 + 10, design(0), PAPER)
 
-write_png("/tmp/preview_m2.png", canvas)
-print("preview written to /tmp/preview_m2.png")
+write_png("/tmp/preview_m3.png", canvas)
+print("preview written to /tmp/preview_m3.png")

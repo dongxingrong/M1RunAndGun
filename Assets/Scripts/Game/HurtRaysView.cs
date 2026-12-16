@@ -5,34 +5,73 @@ using M0.Sim;
 namespace M0.Game
 {
     /// <summary>
-    /// Screen space hurt feedback that replaces the old red vignette (spec 5.2): 8 mirrored pairs
-    /// of crimson rays, inner radius 95 u so the middle of the frame stays readable, alpha ramps in
-    /// over 0.05 s and fades out by 0.25 s, with a per frame angular jitter.
+    /// Screen-space hurt feedback: 16 tapered rays built as one dynamic mesh. The old M1/M2 version
+    /// used equal-width quads; M3 narrows each ray from 3.6 u at the centre to 0.6 u at the tip and
+    /// fades the tip, which reads as an ink cone instead of a bundle of sticks.
     /// </summary>
     public sealed class HurtRaysView : MonoBehaviour
     {
         const int Order = 5000;
-        SpriteRenderer[] rays;
+        const float InnerHalfWidth = 3.6f;
+        const float OuterHalfWidth = 0.6f;
 
-        void EnsureRays()
+        Mesh mesh;
+        MeshRenderer meshRenderer;
+        Material material;
+
+        Vector3[] vertices;
+        Color[] colors;
+        int[] triangles;
+
+        void EnsureMesh()
         {
-            if (rays != null)
+            if (mesh != null)
             {
                 return;
             }
 
-            rays = new SpriteRenderer[FxConst.HurtRayCount];
-            for (int i = 0; i < rays.Length; i++)
+            int rays = FxConst.HurtRayCount;
+            vertices = new Vector3[rays * 4];
+            colors = new Color[rays * 4];
+            triangles = new int[rays * 6];
+            for (int i = 0; i < rays; i++)
             {
-                SpriteRenderer sr = SpriteFactory.CreateQuad(transform, "HurtRay", new Vector2(1f, FxConst.HurtRayWidth), ArtSpec.Crimson, Order);
-                sr.gameObject.SetActive(false);
-                rays[i] = sr;
+                int v = i * 4;
+                int t = i * 6;
+                triangles[t] = v;
+                triangles[t + 1] = v + 1;
+                triangles[t + 2] = v + 2;
+                triangles[t + 3] = v;
+                triangles[t + 4] = v + 2;
+                triangles[t + 5] = v + 3;
             }
+
+            GameObject go = new GameObject("HurtRayMesh");
+            go.transform.SetParent(transform, false);
+
+            MeshFilter filter = go.AddComponent<MeshFilter>();
+            mesh = new Mesh();
+            mesh.name = "M3_HurtRays";
+            mesh.MarkDynamic();
+            filter.mesh = mesh;
+
+            meshRenderer = go.AddComponent<MeshRenderer>();
+            Shader shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Color");
+            }
+
+            material = new Material(shader);
+            material.color = Color.white;
+            meshRenderer.material = material;
+            meshRenderer.sortingOrder = Order;
+            meshRenderer.enabled = false;
         }
 
         public void Render(float hurtFlash, Vector2 screenCenter)
         {
-            EnsureRays();
+            EnsureMesh();
 
             float elapsed = FxConst.HurtRayTime - hurtFlash;
             float alpha = 0f;
@@ -43,18 +82,13 @@ namespace M0.Game
 
             if (alpha <= 0.001f)
             {
-                for (int i = 0; i < rays.Length; i++)
-                {
-                    rays[i].gameObject.SetActive(false);
-                }
-
+                meshRenderer.enabled = false;
                 return;
             }
 
-            Color color = ArtSpec.Crimson;
-            color.a = 0.85f * alpha;
-
-            for (int i = 0; i < rays.Length; i++)
+            Color baseColor = ArtSpec.Crimson;
+            int count = FxConst.HurtRayCount;
+            for (int i = 0; i < count; i++)
             {
                 int group = i / 2;
                 int side = (i % 2 == 0) ? 1 : -1;
@@ -63,14 +97,32 @@ namespace M0.Game
                 float angle = (baseAngle + side * (4f + Mathf.Abs(jitter))) * Mathf.Deg2Rad;
 
                 Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                Vector2 from = screenCenter + dir * FxConst.HurtRayInner;
-                Vector2 to = screenCenter + dir * FxConst.HurtRayOuter;
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                Vector2 inner = screenCenter + dir * FxConst.HurtRayInner;
+                Vector2 outer = screenCenter + dir * FxConst.HurtRayOuter;
 
-                SpriteRenderer sr = rays[i];
-                sr.gameObject.SetActive(true);
-                sr.color = color;
-                SpriteFactory.SetSegment(sr, from, to, FxConst.HurtRayWidth);
+                int v = i * 4;
+                vertices[v] = new Vector3(inner.x - perp.x * InnerHalfWidth, inner.y - perp.y * InnerHalfWidth, 0f);
+                vertices[v + 1] = new Vector3(inner.x + perp.x * InnerHalfWidth, inner.y + perp.y * InnerHalfWidth, 0f);
+                vertices[v + 2] = new Vector3(outer.x + perp.x * OuterHalfWidth, outer.y + perp.y * OuterHalfWidth, 0f);
+                vertices[v + 3] = new Vector3(outer.x - perp.x * OuterHalfWidth, outer.y - perp.y * OuterHalfWidth, 0f);
+
+                Color root = baseColor;
+                root.a = 0.85f * alpha;
+                Color tip = baseColor;
+                tip.a = 0.12f * alpha;
+                colors[v] = root;
+                colors[v + 1] = root;
+                colors[v + 2] = tip;
+                colors[v + 3] = tip;
             }
+
+            mesh.Clear();
+            mesh.vertices = vertices;
+            mesh.colors = colors;
+            mesh.triangles = triangles;
+            mesh.RecalculateBounds();
+            meshRenderer.enabled = true;
         }
     }
 }

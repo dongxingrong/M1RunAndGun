@@ -24,9 +24,13 @@ namespace M0.Game
         Transform followTarget;
         float minX;
         float maxX;
+        float zoom = 1f;
 
         /// <summary>Screen shake amount in design units, fed from the simulation each frame.</summary>
         public float Shake;
+
+        /// <summary>Boss fights pull back 10 % so the butcher's charge reads earlier.</summary>
+        public const float BossZoom = 1.1f;
 
         public void Setup(Rect levelBounds, Color background, float camMinX, float camMaxX)
         {
@@ -73,7 +77,7 @@ namespace M0.Game
             }
         }
 
-        public void UpdateFollow(List<SimPlayer> players, float dt, float alpha)
+        public void UpdateFollow(List<SimPlayer> players, float dt, float alpha, bool bossActive)
         {
             if (Cam == null || followTarget == null || players == null || players.Count == 0)
             {
@@ -101,6 +105,11 @@ namespace M0.Game
                 x = Mathf.Clamp((minPlayerX + maxPlayerX) * 0.5f, minX, maxX);
             }
 
+            float targetZoom = bossActive ? BossZoom : 1f;
+            zoom = Mathf.MoveTowards(zoom, targetZoom, dt * 0.5f);
+            float extra = HalfWidth * (zoom - 1f);
+            x = Mathf.Clamp(x, minX + extra, maxX - extra);
+
             Vector3 target = followTarget.position;
             target.x = x;
             target.y = CenterY;
@@ -114,10 +123,11 @@ namespace M0.Game
 
             followTarget.position = target;
 
+            float size = HalfHeight * zoom;
             LensSettings lens = vcam.m_Lens;
-            if (Mathf.Abs(lens.OrthographicSize - HalfHeight) > 0.001f)
+            if (Mathf.Abs(lens.OrthographicSize - size) > 0.001f)
             {
-                lens.OrthographicSize = HalfHeight;
+                lens.OrthographicSize = size;
                 vcam.m_Lens = lens;
             }
         }
