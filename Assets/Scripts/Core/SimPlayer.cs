@@ -58,6 +58,8 @@ namespace M0.Sim
         public float ReloadT;
         public int Molotovs = 2;
         public float MolotovCd;
+        /// <summary>Presentation-only throw pose timer (0.30 s); gameplay timing is untouched.</summary>
+        public float MolotovPoseT;
 
         public bool Downed;
         public bool Dead;
@@ -123,6 +125,7 @@ namespace M0.Sim
             Coyote = 0f;
             ReloadT = 0f;
             SwitchT = 0f;
+            MolotovPoseT = 0f;
             AirJumpsLeft = 1;
             AirDashesLeft = 1;
         }
@@ -321,6 +324,7 @@ namespace M0.Sim
             LandT = Mathf.Max(0f, LandT - dt);
             SwitchT = Mathf.Max(0f, SwitchT - dt);
             MolotovCd = Mathf.Max(0f, MolotovCd - dt);
+            MolotovPoseT = Mathf.Max(0f, MolotovPoseT - dt);
 
             if (ReloadT > 0f)
             {
@@ -517,6 +521,7 @@ namespace M0.Sim
             {
                 Molotovs--;
                 MolotovCd = WeaponTable.MolotovCooldown;
+                MolotovPoseT = 0.30f;
                 world.ThrowMolotov(this);
             }
 

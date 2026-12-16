@@ -1,27 +1,145 @@
-# M10 Run And Gun
+# M11 Run And Gun
 
-M10 在 M9 之上做 **音频、设置与打包**：菜单和三关各一段 1937 夜上海风格的程序化循环 BGM，与既有 19 个音效统一到 Master × Music / Master × SFX 两条总线；新增主菜单与暂停菜单都能进入的设置页（主音量 / 音乐 / 音效、全屏 / 分辨率、键位重绑，全部 PlayerPrefs 持久化）；补一个首次打开工程时自动创建并切换 URP 2D Asset + Renderer 的编辑器脚本；补 Windows 构建脚本与构建前校验菜单。玩法数值、波次、Boss 与碰撞一律未改。详见 §0。
+M11 在 M10 之上补 **叙事画面与排版**：三张 640×360 月份牌日场过场插画（第一关任务卡、第二关任务卡、终局 / 结局），一套 GGC Press 民国印刷风拉丁 UI 字体（HUD / 菜单 / 结算 / 字幕，9 u 仍可读，F3 切到 Procedural 时回退 Unity 默认字体），修掉燃烧瓶没有手持与投掷前摇视觉的问题，并把任务卡与结局字幕按 640×360 重排。玩法数值、波次、Boss 与碰撞一律未改。详见 §0。
 
-M1 的单场景斜坡原型，经过 M2 连续关卡、M3 可破坏物 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效、M4 第二关、M5 三关战役、M6-M8 角色 / 特效 / 背景 / 掩体、M9 UI 之后，M10 收束了声音与设置层：
+M1 的单场景斜坡原型，经过 M2 连续关卡、M3 可破坏物 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效、M4 第二关、M5 三关战役、M6-M8 角色 / 特效 / 背景 / 掩体、M9 UI、M10 音频与设置之后，M11 补齐过场与字体层：
 
 - 第三关：**百乐门入口与舞厅 → 后台走廊与化妆间 → No.76 总部顶层**，三段式推进。
 - 敌人组合：伪军、间谍、日军、日军间谍、重装枪手、尸化犬，第三关 20 波按区域递进。
 - 关底最终 Boss **THE OVERSEER**：三阶段，滑步保距 + 点射 / 扇形弹幕 + 核心弱点 + 两次召唤。
-- Boss 死亡 → **结算报告** → **MISSION COMPLETE** → **滚动字幕** → 回主菜单；三关各自保存最快时间。
+- Boss 死亡 → **结算报告** → **MISSION COMPLETE** → **结局插画 + 滚动字幕** → 回主菜单；三关各自保存最快时间。
 
-音频仍然全部运行时合成：M3 的 19 个音效之外，M10 增加四段循环 BGM（菜单 + 三关），共用一条可实时调节的混音总线。世界层角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**；UI 层走 `UiSkin`，`Procedural` 档回到 M5 的纯代码面板。
+世界层角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**；UI 层走 `UiSkin`，`Procedural` 档回到 M5 的纯代码面板，字体同时回退默认字库。
 
 - 引擎：Unity **2022.3.23f1**（以 `ProjectSettings/ProjectVersion.txt` 为准；URP 14.0.11 对应的就是 2022.3 LTS。历史 README 写的 6000.0.58f1 与工程文件不一致，本批按工程文件记录）
 - 包：Cinemachine 2.9.7、Input System 1.7.0、Universal RP 14.0.11（M10 起由编辑器脚本尝试启用 2D 管线）
 - 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
 - 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m10-audio-settings`
-- 基线：`origin/feature/m9-ui` @ `6cd9d99`（`main` @ `24f7cc5` 不含 M9，按规则从 M9 分支新建）
-- 美术规范：GGC-Art v1.0（`art-spec.md`），M10 未新增美术资源
+- 分支：`feature/m11-cutscenes`
+- 基线：`origin/feature/m10-audio-settings` @ `ed55c5a`（`main` @ `24f7cc5` 不含 `ed55c5a`，按规则从 M10 分支新建）
+- 美术规范：GGC-Art v1.0（`art-spec.md`），M11 新增 3 张过场插画与 1 套 UI 字体
+
 
 ---
 
-## 0. M10 音频、设置与打包（本次交付）
+## 0. M11 过场插画、UI 字体与燃烧瓶动作（本次交付）
+
+一句话：**三张月份牌过场 + 一套可落地的拉丁 UI 字体 + 燃烧瓶手持 / 前摇动作 + 640×360 任务卡与字幕重排**，玩法层零改动。
+
+### 0.1 交付物
+
+| 内容 | 位置 | 说明 |
+| --- | --- | --- |
+| 三张过场插画 | `Assets/Resources/Art/Story/` | `story_stage1_card` / `story_stage2_card` / `story_ending`，640×360 |
+| 插画生成器 | `Tools/gen_m11_story_art.py` | 复用 M9 光栅器与 PNG 写入器，色板逐像素对齐 §1 |
+| UI 字体 | `Assets/Resources/Fonts/GgcPress.ttf` | 13 KB，ASCII 32-126，95 字形 |
+| 字体生成器 | `Tools/gen_m11_font.py` | 5×7 骨架 → TrueType 轮廓，需 `fonttools` |
+| 字体运行时 | `Assets/Scripts/Art/UiFont.cs` | 新文件；F3 Procedural / 缺字库时返回 null |
+| 插画全屏绘制 | `Assets/Scripts/Art/UiSkin.cs` | 增量：`Story` / `StoryTex` / 共享 `Cover` |
+| 任务卡与字幕重排 | `Assets/Scripts/Game/Hud.cs` | 增量：左侧 280 u / 320 u 纸面板，字体接入 |
+| 燃烧瓶手持与前摇 | `Assets/Scripts/Game/PlayerView.cs` | 增量：副手瓶、0.10 s 抬瓶、躯干前后倾 |
+| 投掷姿态计时 | `Assets/Scripts/Core/SimPlayer.cs` | 仅表现字段 `MolotovPoseT`，不改速度 / 冷却 / 伤害 |
+| 投掷瓶显隐 | `Assets/Scripts/Game/FxView.cs` | 前 0.10 s 不画飞行瓶，让手持瓶接上 |
+| 菜单 / 设置字体 | `PauseMenu.cs` / `SettingsPanel.cs` | 增量：同一字体与 F3 回退 |
+| 校验脚本 | `Tools/verify_cs.py` / `verify_ui_layout.py` / `verify_art_spec.py` | 增量：story 字面量、字体存在、3 张插画规格、新面板安全区 |
+| 完整工程包 | `M11RunAndGun.zip` | 不含 `Library/`、`Temp/`、`obj/`、`Builds/` |
+
+### 0.2 三张月份牌日场过场
+
+| 文件 | 场景 | 画面主体 | 文字接入点 |
+| --- | --- | --- | --- |
+| `story_stage1_card.png` | 第一关任务卡：石库门巷口晨光，砖墙 / 玉绿招牌 / 灯笼 / 远景天际线 | 主角背影（64 u × 2.3）在右侧走向弄堂，副手可辨 | 任务卡左侧纸面板 |
+| `story_stage2_card.png` | 第二关任务卡：码头、水面、仓库山墙、吊机与木箱 | 挎枪主角在右侧栈桥，木箱打 “76” 钢印 | 任务卡左侧纸面板 |
+| `story_ending.png` | 终局 / 结局：江面日出、远景城市、堤岸 | 两名跑者背影走向低太阳，猩红 / 黄铜围巾 | 结局字幕左侧纸面板 |
+
+**硬约束（已按规范执行）**
+
+- 画布 **640×360**，全幅不透明，二值 alpha，**每个像素都是 §1 色板原色**，无渐变、无羽化。
+- 外轮廓沿用 **2.4 u 墨边 `#14100E`**，每材质最多 3 阶；半调点只出现在天空区。
+- **文字层不挡主体**：三张图的主体都排在 `x ≥ 326`；任务卡面板 `x = 24..304`，结局面板 `x = 24..344`，`verify_ui_layout.py` 把这两条写成硬检查。
+- 第一 / 二关任务卡直接铺插画；第三关没有专属插画，复用主菜单 `ui_menu_daycard`，版式与字体保持一致。任何 PNG 缺失时回退 `UiSkin.DayCardFallback()` 的纯代码色带。
+
+### 0.3 GGC Press UI 字体
+
+- **字形**：95 个 ASCII 字形（32-126），5×7 骨架与 `Tools/gen_ui_art.py` 的世界内招牌字同一套骨架；1000 upm、capHeight 700、xHeight 500、ascender 800 / descender -200。
+- **风格**：厚重、方切、字距偏紧的月份牌 / 铅印标题字；基线上每一行多 8 u 的“油墨外扩”，避免纯像素方块感。小写按月份牌惯例做成 **85% 小型大写**（`No.76` 显示为 `NO.76`）。
+- **落地**：真 TrueType 轮廓，不是位图字体，所以 720p / 1080p / 1440p 都由 Unity 动态栅格化；**正文仍保持 9 u 下限**，标题 18 u / 栏头 13 u / 正文 10 u / 按钮 11 u。
+- **接入范围**：`Hud`（HUD、主菜单、关卡选择、结算、任务卡、结局字幕）、`PauseMenu`、`SettingsPanel` 的所有可读样式。
+- **回退**：`UiFont.Load()` 在 `ArtLibrary.Quality == Procedural`（F3）或 TTF 缺失时返回 null；三个面板按 `UiFont.Available` 变化重建样式，自动回到 Unity 默认字体，不残留半套字体。
+- 生成方式：`python3 Tools/gen_m11_font.py`（需先 `pip install fonttools`；仓库只提交 TTF 与脚本，运行时不依赖 fonttools）。
+
+### 0.4 燃烧瓶手持与投掷前摇
+
+问题：此前燃烧瓶只有飞行体与火区，出手瞬间没有手持物、没有抬瓶动作，玩家读不出“我扔了”。
+
+- **手持**：`PlayerView` 新增副手 `HandL` 与 `ArtDraw.Molotov()` 瓶身（0.6×），只要 `Molotovs > 0` 就挂在腰侧，随走路轻微起伏，朝向跟随 `Facing`。
+- **前摇**：`SimPlayer.MolotovPoseT` 是**纯表现计时器**，投掷成功时置 0.30 s。0–0.10 s 瓶身从腰侧抬到肩后、旋转 -55°、躯干后仰 1.6 u；0.10 s 起瓶身隐藏、躯干前倾 2.2 u 做释放跟随。
+- **飞行体衔接**：`FxView` 在瓶子生命的前 0.10 s 不画飞行贴图，让“手持瓶”与“飞行瓶”不在同一帧重复；`SimBottle` 的位置、速度、碰撞体与火区生成完全没动。
+- **未改玩法**：`WeaponTable` 的 `MolotovCooldown / SpeedX / SpeedY / Gravity / Life`、`SimWorld.ThrowMolotov`、所有碰撞与伤害判定保持 M10 原值。手持瓶只出现在表现层，不参与碰撞。
+- 已知取舍：主角帧表没有专门的“投掷”动画帧，前摇靠瓶身轨迹 + 躯干倾角表达，不改 51 帧资产、不改 Animator。
+
+### 0.5 任务卡与结局字幕版式（640×360）
+
+| 面板 | 矩形（u） | 内容 | 约束 |
+| --- | --- | --- | --- |
+| `mission_panel` | `24, 48, 280, 264` | FIELD ORDER / STAGE / 区域 / MISSION 两行 / 区域列表 / 跳过倒计时 | 右侧 `x ≥ 320` 留给插画主体；不进右下 190×120 闷键区 |
+| `credits_panel` | `24, 24, 320, 312` | Logo / THE END / 结束语 / 23 行滚动字幕 / 返回提示 | 右侧 `x ≥ 352` 留给双人主体；字号 9–13 u |
+| `results_panel` | `80, 34, 480, 292` | 结算数据（沿用 M9 版式） | 全屏状态，不参与 HUD 重叠检查 |
+
+- `StageCards` 原来一行放不下 640×360 的面板，M11 在 `   -   ` 处拆成两行（如 `CLEAR THREE WAVES` / `BREAK THE BUTCHER`），10 u 正文不再挤成一条。
+- 所有文字仍走 `U(x, y, w, h, s)` 设计单位，12 u 安全边、9 u 字号下限、闷键区规则与 M9 一致。
+
+### 0.6 校验结果
+
+```
+python3 Tools/verify_cs.py
+→ 51 .cs files, 92 types declared
+→ UI literals referenced: 19, PNGs on disk: 28
+→ story literals referenced: 3, plates on disk: 3
+→ UI font: GgcPress.ttf
+→ 0 problem(s)
+
+tree-sitter C# 语法树解析（/tmp 脚本，未入仓库）
+→ 51 files parsed, 0 syntax error
+
+python3 Tools/verify_ui_layout.py
+→ HUD elements: 14, overlay plates: 3
+→ fonts: title=18u, heading=13u, body=10u, small=9u, button=11u
+→ layout ok: safe border, no unintended overlap, panic corner clear, 9 u floor
+
+python3 Tools/verify_art_spec.py
+→ 28 UI assets ok
+→ 3 cutscene plates ok (640x360 full bleed, palette exact)
+→ 349 files checked, 0 problem(s)
+```
+
+- 沙箱内**没有 Unity、没有 dotnet / mono / Roslyn**，以上是括号 / `#if` / `Type.Member` / 资源字面量检查 + tree-sitter 语法树，**不是 Roslyn / Unity 编译**；真编译与目视验收见 §0.7。
+- 字体文件另做了离线轮廓渲染抽样（ASCII 三行 + `No.76 / 100% / x4`），确认字形闭合、窄标点不重叠；Unity 内的最终显示仍需编辑器确认。
+
+### 0.7 需要在 Unity 编辑器里目视确认
+
+1. **真编译**：打开工程 Console 0 error；新增 `UiFont.cs`、`Tools` 不影响编译。
+2. **字体导入**：选中 `Assets/Resources/Fonts/GgcPress.ttf`，确认 Font Importer 正常、无缺字警告；`Resources.Load<Font>("Fonts/GgcPress")` 返回非空。
+3. **字号可读性**：720p（2×）/1080p（3×）/1440p（4×）各看一遍 HUD 的 9 u 正文、结算表、字幕行，确认不糊、不叠字、不被纸面板裁切。
+4. **F3 回退**：在 HUD / 主菜单 / 设置页 / 结局字幕各按一次 F3 切到 Procedural，确认字体立刻回默认、再切回 Final/Placeholder 时 GGC Press 恢复；不能出现半截样式或空字。
+5. **三张插画**：主菜单进入第一 / 二关看任务卡，确认左侧面板没有压住人物 / 木箱 / 吊机；第三关复用日场背景是否可接受；结局看字幕滚动时双人主体是否完整露出。
+6. **字幕滚动**：23 行从 `THE END` 下方滚到底，最后一屏能看到 `M1 - M11 / ALL STAGES UNLOCKED`，底部返回提示不被面板裁掉。
+7. **燃烧瓶**：P1 / P2 各扔一瓶，确认腰侧有瓶、0.10 s 抬瓶、释放后飞行瓶从手前方出现；左右朝向、上下瞄准、翻滚 / 倒地 / 死亡时不出现悬浮瓶；F3 Procedural 下同样成立。
+8. **玩法回归**：随便打一关，确认投掷冷却、火区伤害、敌人受击、碰撞与 M10 一致（本批只改表现）。
+9. **工程包**：解压 `M11RunAndGun.zip` 到空目录用 Unity 2022.3.23f1 打开，确认 `Assets/Resources/Art/Story`、`Assets/Resources/Fonts` 都被导入，启动场景与三关可进。
+
+### 0.8 未完成 / 已知限制
+
+- **字体不含 CJK**：工程当前 UI 全英文，字体只覆盖 ASCII 32-126；后续要做中文化需另出中文字库。
+- **只有一个字重**：`FontStyle.Bold` 由 Unity 沿用同一套轮廓，没有真正的 Heavy / Medium 两档；标题靠字号与色块区分。
+- **小写是小型大写**：这是月份牌风格的有意选择，不是排版错误；如需真小写需补 26 个独立字形。
+- **插画是程序化海报构成**，不是手绘原画；640×360 源图在 1440p 下会双线性放大变软，正式发行建议按 2× 重出。
+- **没有专用投掷动画帧**：前摇是瓶身 + 躯干倾角的叠加表现，未新增 51 帧角色资产。
+- **沙箱无法编译 / 无法看 Unity 画面**：§0.7 的 9 项必须由有编辑器的环境确认。
+
+---
+
+## 0A. M10 音频、设置与打包（上一批）
 
 一句话：**四段程序化循环 BGM + 统一混音 + 可持久化的设置页 + URP 2D 初始化脚本 + Windows 构建脚本**，玩法层零改动。
 
@@ -159,7 +277,7 @@ python3 Tools/verify_art_spec.py
 
 ---
 
-## 0A. M9 UI 与品牌视觉（上一批）
+## 0B. M9 UI 与品牌视觉（上上批）
 
 一句话：**把 M5 的代码面板换成一套可替换的纸片皮肤，并补上标题 Logo、主菜单、关卡选择、任务卡、结算与字幕。**
 
@@ -303,7 +421,7 @@ python3 Tools/verify_cs.py
 
 ---
 
-## 0B. M8 场景与掩体（上上批）
+## 0C. M8 场景与掩体（上上上批）
 
 三件事：**十套分区背景（9 个既有 BackdropZone + 新增巷口）**、**四档掩体三态加碎片**、**上/下瞄准枪管穿头修复**。
 
@@ -415,7 +533,7 @@ python3 Tools/verify_aim_grip.py
 
 ---
 
-## 0C. M7 美术 P2（上上批，已完成）
+## 0D. M7 美术 P2（上上上上批，已完成）
 
 
 三件事：**特效接运行时**、**武器挂件 + 8 方向躯干**、**剩余两种敌人换正式帧**。仍然是"文件驱动"：`ArtLibrary` 按规范路径加载，丢 PNG 进去即生效，代码只负责换算尺寸与选择帧。
@@ -534,7 +652,7 @@ C# 侧（沙箱无 Unity 编辑器，只能做有限编译校验）：
 
 ---
 
-## 0D. M6 正式美术 P1（上上上批，已完成）
+## 0E. M6 正式美术 P1（历史批次，已完成）
 
 把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
 
@@ -647,8 +765,8 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.1 打开工程
 
-1. 解压 `M10RunAndGun.zip`。
-2. Unity Hub → Add → 选择解压后的 `M10RunAndGun` 文件夹，用 **2022.3.23f1** 打开（`ProjectSettings/ProjectVersion.txt`）。
+1. 解压 `M11RunAndGun.zip`。
+2. Unity Hub → Add → 选择解压后的 `M11RunAndGun` 文件夹，用 **2022.3.23f1** 打开（`ProjectSettings/ProjectVersion.txt`）。
 3. 等首次导入结束：
    - M10 会自动尝试创建并启用 URP 2D 管线（`Assets/Settings/URP2D/URP_2D_Asset.asset` + `URP_2D_Renderer.asset`），Console 出现 `[M10] URP 2D pipeline ready`。失败只 `LogWarning`，工程仍可用内置管线，手动步骤见 §0.4。
    - 若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；没有自动生成就点 `M5 > Setup Project (scene + build settings)` 或 `M5 > Open Boot Scene`。
@@ -661,18 +779,18 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.2 一键验证（不打开 Unity）
 
-M10 的交付校验全部是仓库内的 Python 脚本，不依赖 Unity，也不改工程：
+M11 的交付校验全部是仓库内的 Python 脚本，不依赖 Unity，也不改工程：
 
 ```bash
-python3 Tools/verify_art_spec.py    # 角色 / 特效 / 武器 / 背景 / 掩体 / UI：346 个文件
+python3 Tools/verify_art_spec.py    # 角色 / 特效 / 武器 / 背景 / 掩体 / UI / 过场：349 个文件
 python3 Tools/verify_ui_layout.py   # HUD 安全区、重叠、闷键区、9 u 字号下限
-python3 Tools/verify_cs.py          # C# 括号、#if、Type.Member 引用、UI 字面量（50 文件）
+python3 Tools/verify_cs.py          # C# 括号、#if、Type.Member、UI/story 字面量、字体（51 文件）
 ```
 
-- 沙箱里没有 Unity / dotnet / mono，**`verify_cs.py` 不是 Roslyn 编译**；本批另外用 tree-sitter C# 语法树把 50 个文件解析了一遍（0 error），仍然只是语法级。
+- 沙箱里没有 Unity / dotnet / mono，**`verify_cs.py` 不是 Roslyn 编译**；本批另外用 tree-sitter C# 语法树把 51 个文件解析了一遍（0 error），仍然只是语法级。
 - URP 管线创建、BGM 试听、Windows 构建只能在 Unity 编辑器里确认，清单见 §0.7。
 
-历史说明：M1-M5 曾用 .NET 8 + Unity API 桩做无头断言（125 条）与三关波次探针，桩和测试工程不在交付包内；M10 没有改动玩法代码，因此沿用其结果。
+历史说明：M1-M5 曾用 .NET 8 + Unity API 桩做无头断言（125 条）与三关波次探针，桩和测试工程不在交付包内；M10 / M11 没有改动玩法数值与碰撞，因此沿用其结果。
 
 ---
 
@@ -899,7 +1017,7 @@ python3 Tools/verify_cs.py          # C# 括号、#if、Type.Member 引用、UI 
 
 ---
 
-## 7. 工程结构（M10 变更）
+## 7. 工程结构（M11 变更）
 
 ```text
 Assets/
@@ -924,14 +1042,14 @@ Assets/
       MusicPlayer.cs            # M10：菜单 + 三关四段循环 BGM，程序化合成、无缝折叠、淡入淡出
       AudioDirector.cs          # M10：Master × Music / Master × SFX 总线，暂停 duck
       GameSettings.cs           # M10：音量 / 全屏 / 分辨率，PlayerPrefs 持久化
-      SettingsPanel.cs          # M10：AUDIO / DISPLAY / KEYS 三页签（主菜单与暂停共用）
+      SettingsPanel.cs          # M10：AUDIO / DISPLAY / KEYS；M11 接 GGC Press 字体
+      Hud.cs                    # M9 皮肤；M11 任务卡 / 结局字幕重排 + 字体
       LevelOne.cs               # M4：第一关，19 个可破坏物、闸门 4320
       LevelTwo.cs               # M4：第二关 5000 u，35 个可破坏物、闸门 4410
       LevelThree.cs             # M5：第三关 5200 u，33 个可破坏物、闸门 4580
       LevelBuild.cs             # M5：三关共用的几何/道具/检查点/背景构建 + Stone 立柱
       ProgressStore.cs          # M5：三关解锁、三关最快时间、结局标记
       GameRoot.cs               # M5 状态机；M10 接 BGM 切换、设置页、暂停联动
-      Hud.cs                    # M9 皮肤；M10 加 SETTINGS 菜单项与设置页绘制
       M5Bootstrap.cs            # M5：任意场景兜底启动
       ArenaGateView.cs          # M3：铁栅落下/升起 + 关闭时碰撞
       PickupView.cs             # M3：弹药箱/燃烧瓶 + 呼吸灯
@@ -944,16 +1062,21 @@ Assets/
       CameraRig.cs              # M4：关卡切换后重新夹取相机范围
       EnemyView.cs              # M5：重装胸甲/弹链、监守者胸口核心
       ParallaxCity.cs           # M2：五层视差 + 雨
-      PlayerView.cs / PropView.cs / FxView.cs / BloodView.cs / SpriteFactory.cs
+      PlayerView.cs             # M11 副手燃烧瓶 + 0.10 s 投掷前摇（仅表现）
+      FxView.cs                 # M11 前 0.10 s 隐藏飞行瓶，接住手持瓶
+      PropView.cs / BloodView.cs / SpriteFactory.cs
     Art/
       ArtDraw.cs                # M5：Paramount / Backstage / HqTop 三张背景
       ArtLibrary.cs / ArtSpec.cs
+      UiFont.cs                 # M11：GGC Press 加载 + F3 Procedural / 缺字库回退
 Tools/
   gen_placeholder_art.py        # 占位美术生成脚本（可选，工程本身不依赖）
   gen_final_art.py              # M7：正式美术生成器（角色 213 帧 + 武器 4 张 + 特效 15 帧 + 图集）
-  verify_art_spec.py            # M6：资源规格校验（尺寸/pivot/色板/描边/帧序）
-  verify_ui_layout.py           # M9：HUD 安全区 / 重叠 / 闷键区 / 9 u 下限
-  verify_cs.py                  # M9：C# 括号 / #if / Type.Member / UI 字面量
+  verify_art_spec.py            # M6/M11：资源规格校验（尺寸/pivot/色板/描边/帧序 + 3 张过场）
+  verify_ui_layout.py           # M9/M11：HUD 安全区 / 重叠 / 闷键区 / 9 u 下限 / 插画主体区
+  verify_cs.py                  # M9：C# 括号 / #if / Type.Member / UI + story 字面量 / 字体存在
+  gen_m11_story_art.py          # M11：三张 640x360 月份牌过场插画
+  gen_m11_font.py               # M11：5x7 骨架 -> GGC Press TTF（需 fonttools）
   preview_layout.py             # 关卡布局预览脚本
 ```
 
@@ -961,12 +1084,13 @@ Tools/
 
 ## 8. 交付与提交
 
-- 分支：`feature/m10-audio-settings`
-- 基线：`origin/feature/m9-ui` @ `6cd9d99`（`main` @ `24f7cc5` 不含 M9，按规则从 M9 分支新建）
+- 分支：`feature/m11-cutscenes`
+- 基线：`origin/feature/m10-audio-settings` @ `ed55c5a`（`main` @ `24f7cc5` 不含 `ed55c5a`，按规则从 M10 分支新建）
 - 交付物：
-  - `M10RunAndGun.zip`（完整工程，含 M9 + M10；不含 `Library/`、`Temp/`、`obj/`、`Builds/`）
+  - `M11RunAndGun.zip`（完整工程，含 M9 + M10 + M11；不含 `Library/`、`Temp/`、`obj/`、`Builds/`）
   - 本 README
-  - 新增运行时脚本 4 个（`MusicPlayer` / `AudioDirector` / `GameSettings` / `SettingsPanel`）+ 编辑器脚本 2 个（`M10UrpSetup` / `M10BuildWindows`），并改动 7 个既有文件
-  - 无新增音频 / 美术资产：BGM 与 19 个音效仍在运行时合成
-- 验收：`python3 Tools/verify_cs.py` → `50 files, 0 problem(s)`；tree-sitter C# 语法树 50 文件 0 error；`verify_ui_layout.py` / `verify_art_spec.py` 通过。**不是 Roslyn / Unity 编译**，真编译与试听见 §0.7。
+  - 新增：3 张 640×360 过场插画、1 套 GGC Press TTF、运行时代码 `UiFont.cs`、生成器 `gen_m11_story_art.py` / `gen_m11_font.py`
+  - 改动：`UiSkin` / `Hud` / `PauseMenu` / `SettingsPanel` / `PlayerView` / `FxView` / `SimPlayer`（仅表现字段）
+  - 玩法数值、波次、Boss 阈值、碰撞体一律未改
+- 验收：`python3 Tools/verify_cs.py` → `51 files, 0 problem(s)`；tree-sitter C# 语法树 51 文件 0 error；`verify_ui_layout.py` / `verify_art_spec.py` 通过。**不是 Roslyn / Unity 编译**，真编译与目视确认见 §0.7。
 - 推送：结果见本次任务最终报告；若远端拒绝，会附上 `git push` 的原始错误，不反复重试。

@@ -31,6 +31,7 @@ namespace M0.Game
         GUIStyle center;
         Texture2D white;
         float s = -1f;
+        bool fontOn;
 
         static readonly string[] StageCards =
         {
@@ -59,7 +60,7 @@ namespace M0.Game
             }
 
             float scale = Screen.height / ArtSpec.CanvasH;
-            if (title == null || Mathf.Abs(scale - s) > 0.001f)
+            if (title == null || Mathf.Abs(scale - s) > 0.001f || fontOn != UiFont.Available)
             {
                 s = scale;
                 BuildStyles();
@@ -169,6 +170,15 @@ namespace M0.Game
             flat.normal.textColor = Color.clear;
             flat.hover.textColor = Color.clear;
             flat.active.textColor = Color.clear;
+
+            // M11 typeface on every readable style; F3 Procedural keeps Unity's default font.
+            fontOn = UiFont.Apply(title);
+            UiFont.Apply(heading);
+            UiFont.Apply(body);
+            UiFont.Apply(small);
+            UiFont.Apply(center);
+            UiFont.Apply(button);
+            UiFont.Apply(buttonPrimary);
         }
 
         // ---- helpers ---------------------------------------------------------
@@ -360,6 +370,12 @@ namespace M0.Game
                 : "   BACK x2.5";
         }
 
+        /// <summary>
+        /// Stage briefing. M11 puts the 640 x 360 month-card plate full bleed behind a 280 u paper
+        /// order panel on the left, so the painted subject on the right is never covered. Stage 3
+        /// has no plate of its own and reuses the menu day scene; without any PNG the code panel
+        /// still reads.
+        /// </summary>
         void DrawMissionCard()
         {
             if (Root.State != GameState.Playing || Root.StageIntroT <= 0f || Root.World == null)
@@ -367,21 +383,48 @@ namespace M0.Game
                 return;
             }
 
-            Rect card = U(140f, 82f, 360f, 196f, s);
-            Paper(card);
-            Fill(U(148f, 90f, 344f, 3f, s), ArtSpec.Crimson);
-
             int level = Mathf.Clamp(Root.LevelIndex, 1, 3);
-            LabelCenter(U(148f, 98f, 344f, 34f, s), Root.World.LevelLabel, title);
-            LabelCenter(U(148f, 132f, 344f, 18f, s), ZoneName(Root.LevelIndex), heading);
-            UiSkin.Rule(U(180f, 156f, 280f, 2f, s), s);
+            string plate = level == 1
+                ? "story_stage1_card"
+                : (level == 2 ? "story_stage2_card" : string.Empty);
+            bool painted = plate.Length > 0 && UiSkin.Story(plate);
+            if (!painted)
+            {
+                if (!UiSkin.DayCard())
+                {
+                    UiSkin.DayCardFallback();
+                }
+            }
 
-            LabelCenter(U(160f, 166f, 320f, 16f, s), "MISSION", small);
-            LabelCenter(U(160f, 184f, 320f, 18f, s), StageCards[level - 1], body);
-            LabelCenter(U(160f, 208f, 320f, 16f, s), StageZones[level - 1], small);
+            UiSkin.Veil(painted ? 0.10f : 0.18f);
+
+            Rect panel = U(24f, 48f, 280f, 264f, s);
+            Paper(panel);
+            Fill(U(32f, 56f, 264f, 3f, s), ArtSpec.Crimson);
+
+            GUI.Label(U(44f, 64f, 240f, 14f, s), "FIELD ORDER", small);
+            GUI.Label(U(44f, 78f, 240f, 28f, s), Root.World.LevelLabel, title);
+            GUI.Label(U(44f, 106f, 240f, 18f, s), ZoneName(level), heading);
+            UiSkin.Rule(U(44f, 128f, 240f, 2f, s), s);
+
+            GUI.Label(U(44f, 136f, 240f, 14f, s), "MISSION", small);
+
+            string order = StageCards[level - 1];
+            string[] parts = order.Split(new[] { "   -   " }, System.StringSplitOptions.None);
+            for (int i = 0; i < parts.Length && i < 2; i++)
+            {
+                GUI.Label(U(44f, 154f + i * 20f, 240f, 18f, s), parts[i], body);
+            }
+
+            UiSkin.Rule(U(44f, 200f, 240f, 2f, s), s);
+            GUI.Label(U(44f, 208f, 240f, 14f, s), StageZones[level - 1], small);
+
+            UiSkin.Rule(U(44f, 232f, 240f, 2f, s), s);
+            GUI.Label(U(44f, 240f, 240f, 14f, s), "No.76 / SHANGHAI 1937", small);
 
             int left = Mathf.CeilToInt(Root.StageIntroT);
-            LabelCenter(U(160f, 244f, 320f, 16f, s), "ENTER / SPACE TO SKIP   " + left, small);
+            GUI.Label(U(44f, 282f, 240f, 14f, s),
+                "ENTER / SPACE TO SKIP   " + left, small);
         }
 
         void DrawCheckpoint()
@@ -826,26 +869,41 @@ namespace M0.Game
 
         // ---- ending roll -----------------------------------------------------
 
+        /// <summary>
+        /// Ending roll. The M11 dawn plate stays full bleed; the roll and the end subtitle sit in
+        /// a 320 u paper column on the left, clear of the two figures on the right.
+        /// </summary>
         void DrawCredits()
         {
             GUI.depth = -5;
-            if (!UiSkin.DayCard())
+            bool painted = UiSkin.Story("story_ending");
+            if (!painted)
             {
-                UiSkin.DayCardFallback();
+                if (!UiSkin.DayCard())
+                {
+                    UiSkin.DayCardFallback();
+                }
+
+                UiSkin.Veil(0.66f);
+            }
+            else
+            {
+                UiSkin.Veil(0.06f);
             }
 
-            UiSkin.Veil(0.66f);
-
-            Rect panel = U(88f, 24f, 464f, 312f, s);
+            Rect panel = U(24f, 24f, 320f, 312f, s);
             Paper(panel);
+            Fill(U(32f, 32f, 304f, 3f, s), ArtSpec.Gold);
 
-            Rect logo = U(220f, 30f, 200f, 62f, s);
+            Rect logo = U(44f, 40f, 240f, 58f, s);
             if (!UiSkin.Logo(logo))
             {
-                LabelCenter(U(100f, 34f, 440f, 32f, s), "SHANGHAI NOIR", heading);
+                LabelCenter(U(44f, 50f, 240f, 30f, s), "SHANGHAI NOIR", heading);
             }
 
-            LabelCenter(U(100f, 90f, 440f, 16f, s), "THE END", small);
+            LabelCenter(U(44f, 102f, 240f, 20f, s), "THE END", heading);
+            LabelCenter(U(44f, 124f, 240f, 14f, s), "THE CITY KEEPS ITS SECRETS", small);
+            UiSkin.Rule(U(44f, 142f, 240f, 2f, s), s);
 
             string[] lines =
             {
@@ -862,19 +920,20 @@ namespace M0.Game
                 "",
                 "ART",
                 "GGC-ART v1.0   PAPER AND INK",
-                "MONTH-CARD DAY SCENE",
+                "M11 MONTH-CARD PLATES",
+                "TYPE   GGC PRESS",
                 "",
                 "SOUND",
                 "RUNTIME SYNTHESIS   NO SAMPLES",
                 "FOUR LOOPS   M10",
                 "",
-                "M1 - M10   ONE BAD NIGHT IN SHANGHAI",
+                "M1 - M11   ONE BAD NIGHT IN SHANGHAI",
                 "ALL STAGES UNLOCKED",
                 "BEST TIMES SAVED"
             };
 
             float scroll = Mathf.Max(0f, Root.CreditsTime - 1.2f) * 16f;
-            Rect view = U(108f, 108f, 424f, 198f, s);
+            Rect view = U(44f, 150f, 240f, 140f, s);
             GUI.BeginGroup(view);
             for (int i = 0; i < lines.Length; i++)
             {
@@ -900,7 +959,7 @@ namespace M0.Game
 
             GUI.EndGroup();
 
-            LabelCenter(U(88f, 310f, 464f, 16f, s), "ENTER / SPACE / PAD A   -   BACK TO MENU", small);
+            LabelCenter(U(44f, 300f, 240f, 14f, s), "ENTER / SPACE / PAD A   -   BACK TO MENU", small);
 
             GUI.depth = 0;
         }

@@ -13,6 +13,8 @@ namespace M0.Game
     {
         const int BaseOrder = 2000;
         const float VisualHeight = 64f;
+        const float MolotovPose = 0.30f;
+        const float MolotovWindUp = 0.10f;
 
         SimPlayer model;
         Color accent;
@@ -22,6 +24,8 @@ namespace M0.Game
         SpriteRenderer marker;
         SpriteRenderer gunSprite;
         Transform gunPivot;
+        SpriteRenderer bottleSprite;
+        Transform offHand;
 
         GameObject quadRoot;
         Transform rig;
@@ -77,6 +81,19 @@ namespace M0.Game
             gunSprite.sprite = ArtLibrary.Weapon("mp18");
 
             gunSprite.gameObject.SetActive(false);
+
+            // M11: the molotov is carried in the off hand, so the throw has a readable origin.
+            offHand = new GameObject("HandL").transform;
+            offHand.SetParent(transform, false);
+            offHand.localPosition = new Vector3(-7f, 30f, 0f);
+
+            GameObject bottle = new GameObject("HeldMolotov");
+            bottle.transform.SetParent(offHand, false);
+            bottleSprite = bottle.AddComponent<SpriteRenderer>();
+            bottleSprite.sprite = ArtDraw.Molotov();
+            bottleSprite.sortingOrder = BaseOrder + 3;
+            bottle.transform.localScale = new Vector3(0.6f, 0.6f, 1f);
+            bottle.gameObject.SetActive(false);
         }
 
         void BuildQuads()
@@ -135,6 +152,7 @@ namespace M0.Game
             int order = BaseOrder - Mathf.RoundToInt(p.y * 10f);
             Sprite clip = PickFrame(dt);
             spriteMode = clip != null;
+            float lean = PoseLean();
 
             spriteRoot.SetActive(spriteMode);
             quadRoot.SetActive(!spriteMode);
@@ -148,12 +166,76 @@ namespace M0.Game
                 marker.sortingOrder = order + 1;
                 marker.transform.localPosition = new Vector3(0f, ArtLibrary.VisualHeight("player") + 9f, 0f);
                 marker.enabled = !model.Downed && !model.Dead;
+                spriteRoot.transform.localPosition = new Vector3(lean, 0f, 0f);
                 RenderWeapon(order);
             }
             else
             {
                 RenderQuads(order);
+                rig.localPosition += new Vector3(lean, 0f, 0f);
             }
+
+            RenderMolotov(order);
+        }
+
+        /// <summary>
+        /// M11 throw silhouette: the bottle is always in the off hand, then travels from hip to
+        /// shoulder during the 0.10 s wind-up. The simulation still throws on the key press; only
+        /// the pose and the bottle sprite are delayed, so damage and collisions are untouched.
+        /// </summary>
+        void RenderMolotov(int order)
+        {
+            bool hidden = model.Downed || model.Dead || model.Hp <= 0f;
+            float pose = model.MolotovPoseT;
+            float elapsed = pose > 0f ? MolotovPose - pose : 0f;
+            bool released = pose > 0f && elapsed >= MolotovWindUp;
+            bool show = !hidden && (model.Molotovs > 0 || (pose > 0f && !released));
+
+            bottleSprite.gameObject.SetActive(show);
+            if (!show)
+            {
+                return;
+            }
+
+            float side = model.Facing < 0 ? -1f : 1f;
+            float x = -7f * side;
+            float y = 30f;
+            float angle = -12f * side;
+
+            if (pose > 0f)
+            {
+                float t = Mathf.Clamp01(elapsed / MolotovWindUp);
+                x = Mathf.Lerp(x, -10f * side, t);
+                y = Mathf.Lerp(y, 52f, t);
+                angle = Mathf.Lerp(angle, -55f * side, t);
+            }
+
+            float bob = model.OnGround && Mathf.Abs(model.Vel.x) > 12f
+                ? Mathf.Sin(model.WalkPhase) * 1.2f
+                : 0f;
+
+            offHand.localPosition = new Vector3(x, y + bob, 0f);
+            offHand.localRotation = Quaternion.Euler(0f, 0f, angle);
+            bottleSprite.sortingOrder = order + 3;
+        }
+
+        /// <summary>Torso lean: 1.6 u back on the wind-up, 2.2 u forward on the release.</summary>
+        float PoseLean()
+        {
+            if (model.MolotovPoseT <= 0f)
+            {
+                return 0f;
+            }
+
+            float side = model.Facing < 0 ? -1f : 1f;
+            float elapsed = MolotovPose - model.MolotovPoseT;
+            if (elapsed < MolotovWindUp)
+            {
+                return -1.6f * side * Mathf.Clamp01(elapsed / MolotovWindUp);
+            }
+
+            float t = Mathf.Clamp01((elapsed - MolotovWindUp) / (MolotovPose - MolotovWindUp));
+            return 2.2f * side * t;
         }
 
         void RenderWeapon(int order)

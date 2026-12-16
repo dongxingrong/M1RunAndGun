@@ -254,6 +254,25 @@ def check_ui_literals(raw, problems):
                 problems.append("%s: UI literal '%s' has no PNG" % (os.path.basename(path), name))
     print("UI literals referenced: %d, PNGs on disk: %d" % (len(seen), len(present)))
 
+    story_dir = os.path.join(ROOT, "Assets", "Resources", "Art", "Story")
+    story = set(name[:-4] for name in os.listdir(story_dir) if name.endswith(".png")) \
+        if os.path.isdir(story_dir) else set()
+    story_pattern = re.compile(r'"((?:story_)[a-z0-9_]+)"')
+    story_seen = set()
+    for path, code in raw.items():
+        for match in story_pattern.finditer(code):
+            name = match.group(1)
+            story_seen.add(name)
+            if name not in story:
+                problems.append("%s: story literal '%s' has no PNG" % (os.path.basename(path), name))
+    print("story literals referenced: %d, plates on disk: %d" % (len(story_seen), len(story)))
+
+    font = os.path.join(ROOT, "Assets", "Resources", "Fonts", "GgcPress.ttf")
+    if not os.path.exists(font):
+        problems.append("missing Assets/Resources/Fonts/GgcPress.ttf")
+    else:
+        print("UI font: GgcPress.ttf")
+
 
 def main():
     files = cs_files()

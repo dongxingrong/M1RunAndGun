@@ -15,6 +15,7 @@ namespace M0.Art
     public static class UiSkin
     {
         const string Dir = "Art/UI/";
+        const string StoryDir = "Art/Story/";
 
         public enum ButtonKind
         {
@@ -26,6 +27,8 @@ namespace M0.Art
 
         static readonly Dictionary<string, Texture2D> cache = new Dictionary<string, Texture2D>();
         static readonly Dictionary<string, bool> looked = new Dictionary<string, bool>();
+        static readonly Dictionary<string, Texture2D> storyCache = new Dictionary<string, Texture2D>();
+        static readonly Dictionary<string, bool> storyLooked = new Dictionary<string, bool>();
         static Texture2D white;
 
         /// <summary>9-slice borders in source pixels, mirrors Tools/gen_ui_art.py.</summary>
@@ -60,23 +63,29 @@ namespace M0.Art
                 return null;
             }
 
+            return Load(cache, looked, Dir, name);
+        }
+
+        static Texture2D Load(Dictionary<string, Texture2D> store, Dictionary<string, bool> probed,
+            string dir, string name)
+        {
             Texture2D texture;
-            if (cache.TryGetValue(name, out texture))
+            if (store.TryGetValue(name, out texture))
             {
                 return texture;
             }
 
-            bool probed;
-            if (looked.TryGetValue(name, out probed) && probed)
+            bool done;
+            if (probed.TryGetValue(name, out done) && done)
             {
                 return null;
             }
 
-            looked[name] = true;
-            texture = Resources.Load<Texture2D>(Dir + name);
+            probed[name] = true;
+            texture = Resources.Load<Texture2D>(dir + name);
             if (texture == null)
             {
-                Sprite sprite = Resources.Load<Sprite>(Dir + name);
+                Sprite sprite = Resources.Load<Sprite>(dir + name);
                 if (sprite != null)
                 {
                     texture = sprite.texture;
@@ -89,7 +98,7 @@ namespace M0.Art
                 texture.wrapMode = TextureWrapMode.Clamp;
             }
 
-            cache[name] = texture;
+            store[name] = texture;
             return texture;
         }
 
@@ -385,6 +394,35 @@ namespace M0.Art
                 return false;
             }
 
+            Cover(Tex("ui_menu_daycard"));
+            return true;
+        }
+
+        /// <summary>M11 cutscene plate (640 x 360), cover-fit like the menu day scene.</summary>
+        public static bool Story(string name)
+        {
+            Texture2D texture = StoryTex(name);
+            if (texture == null)
+            {
+                return false;
+            }
+
+            Cover(texture);
+            return true;
+        }
+
+        public static Texture2D StoryTex(string name)
+        {
+            if (!Active)
+            {
+                return null;
+            }
+
+            return Load(storyCache, storyLooked, StoryDir, name);
+        }
+
+        static void Cover(Texture2D texture)
+        {
             Rect screen = new Rect(0f, 0f, Screen.width, Screen.height);
             Fill(screen, ArtSpec.Ink2);
             float srcAspect = 640f / 360f;
@@ -401,8 +439,7 @@ namespace M0.Art
                 dst = new Rect(0f, (screen.height - h) * 0.5f, screen.width, h);
             }
 
-            Stretch(dst, "ui_menu_daycard", Color.white);
-            return true;
+            Stretch(dst, texture, Color.white);
         }
 
         /// <summary>Ink veil so HUD text stays legible over the world / backdrop.</summary>

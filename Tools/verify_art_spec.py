@@ -446,6 +446,42 @@ UI_BORDER = {
 UI_FULL_BLEED = ("ui_menu_daycard", "ui_menu_photo", "ui_bar_fill_hp",
                  "ui_bar_fill_gold", "ui_bar_fill_jade")
 
+# M11 cutscene plates: mirrors Tools/gen_m11_story_art.py and Hud's mission / credits panels.
+STORY_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Story")
+STORY_CANVAS = {
+    "story_stage1_card": (640, 360),
+    "story_stage2_card": (640, 360),
+    "story_ending": (640, 360),
+}
+
+
+def check_story(path, name):
+    """Full-bleed month-card plate: exact canvas, binary alpha, palette only, enough shades."""
+    problems = []
+    w, h, px = read_png(path)
+    w_exp, h_exp = STORY_CANVAS[name]
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems
+
+    colours = set()
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            a = px[i + 3]
+            if a != 255:
+                problems.append("pixel %d,%d alpha %d (plates must be opaque)" % (x, y, a))
+                return problems
+            c = (px[i], px[i + 1], px[i + 2])
+            colours.add(c)
+            if c not in PALETTE_NAMES:
+                problems.append("off-palette pixel %s at %d,%d" % (c, x, y))
+                return problems
+
+    if len(colours) < 8:
+        problems.append("only %d colours (needs >= 8 for a painted plate)" % len(colours))
+    return problems
+
 
 def check_ui(path, name):
     """One UI skin asset: canvas, hard alpha, palette only, 9-slice and coverage rules."""
@@ -762,6 +798,25 @@ def main(argv):
             failures += 1
             print("%-22s FAIL %s" % (name, "; ".join(problems)))
     print("%d UI assets ok (expected %d)" % (ui_count, len(UI_CANVAS)))
+
+    print("")
+    print("== cutscene plates (M11) ==")
+    story_count = 0
+    for name in sorted(STORY_CANVAS):
+        path = os.path.join(STORY_DIR, name + ".png")
+        if not os.path.exists(path):
+            failures += 1
+            print("%-22s MISSING" % name)
+            continue
+        checked += 1
+        story_count += 1
+        problems = check_story(path, name)
+        if problems:
+            failures += 1
+            print("%-22s FAIL %s" % (name, "; ".join(problems)))
+        else:
+            print("%-22s ok 640x360 full bleed, palette exact" % name)
+    print("%d cutscene plates ok (expected %d)" % (story_count, len(STORY_CANVAS)))
 
     print("")
     print("%d files checked, %d problem(s)" % (checked, failures))

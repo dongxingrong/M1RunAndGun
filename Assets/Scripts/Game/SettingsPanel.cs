@@ -30,6 +30,7 @@ namespace M0.Game
         Tab tab = Tab.Audio;
         int row;
         float s = -1f;
+        bool fontOn;
 
         GUIStyle title;
         GUIStyle body;
@@ -289,7 +290,7 @@ namespace M0.Game
                 return;
             }
 
-            if (title == null || Mathf.Abs(scale - s) > 0.001f)
+            if (title == null || Mathf.Abs(scale - s) > 0.001f || fontOn != UiFont.Available)
             {
                 s = scale;
                 BuildStyles();
@@ -300,7 +301,7 @@ namespace M0.Game
             UiSkin.Plate(U(56f, 26f, 528f, 308f, s), s);
 
             GUI.Label(U(76f, 34f, 280f, 28f, s), "SETTINGS", title);
-            GUI.Label(U(76f, 61f, 320f, 14f, s), "M10   AUDIO / DISPLAY / KEYS", small);
+            GUI.Label(U(76f, 61f, 320f, 14f, s), "M11   AUDIO / DISPLAY / KEYS", small);
 
             if (UiSkin.Button(U(456f, 34f, 108f, 26f, s), "CLOSE", button, s,
                     UiSkin.ButtonKind.Idle))
@@ -553,6 +554,14 @@ namespace M0.Game
 
             rowLabel = new GUIStyle(small);
             rowLabel.alignment = TextAnchor.MiddleLeft;
+
+            fontOn = UiFont.Apply(title);
+            UiFont.Apply(body);
+            UiFont.Apply(small);
+            UiFont.Apply(button);
+            UiFont.Apply(buttonPrimary);
+            UiFont.Apply(rowLabel);
+            UiFont.Apply(right);
         }
     }
 }

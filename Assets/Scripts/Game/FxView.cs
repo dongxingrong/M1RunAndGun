@@ -294,6 +294,14 @@ namespace M0.Game
 
                 SimBottle bottle = world.Bottles[i];
                 SpriteRenderer sr = bottles[i];
+                // M11: hold the bottle in the off hand for the 0.10 s wind-up, then let the
+                // projectile sprite appear. The sim trajectory itself is unchanged.
+                if (WeaponTable.MolotovLife - bottle.Life < 0.10f)
+                {
+                    sr.gameObject.SetActive(false);
+                    continue;
+                }
+
                 sr.gameObject.SetActive(true);
                 sr.transform.position = new Vector3(bottle.Pos.x, bottle.Pos.y, 0f);
                 float angle = Mathf.Atan2(bottle.Vel.y, bottle.Vel.x) * Mathf.Rad2Deg;

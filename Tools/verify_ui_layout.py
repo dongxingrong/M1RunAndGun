@@ -48,6 +48,16 @@ EXCLUSIVE = {
     ("victory", "boss_bar"),
 }
 
+# M11 full-screen cutscene states. They replace the HUD, so they are checked for the safe
+# border, the panic corner and the reserved illustration zone instead of HUD overlap.
+# Plates keep their subject right of these x values (stage 2 figure at 326, ending pair at 360).
+ART_ZONE = {"mission_panel": 320.0, "credits_panel": 352.0}
+OVERLAY = [
+    ("mission_panel", 24, 48, 280, 264, False),
+    ("credits_panel", 24, 24, 320, 312, False),
+    ("results_panel", 80, 34, 480, 292, False),
+]
+
 # name, design-unit font size (mirrors BuildStyles in Hud.cs)
 FONTS = [
     ("title", 18),
@@ -83,6 +93,15 @@ def main():
         if rect[5] and hits_panic(rect):
             problems.append("%s enters the 190x120 panic corner" % rect[0])
 
+    for rect in OVERLAY:
+        if not inside(rect):
+            problems.append("%s leaves the 12 u safe area: %s" % (rect[0], rect[1:5]))
+        if rect[0] != "results_panel" and hits_panic(rect):
+            problems.append("%s enters the 190x120 panic corner" % rect[0])
+        if rect[0] in ART_ZONE and rect[1] + rect[3] > ART_ZONE[rect[0]]:
+            problems.append("%s covers the cutscene subject past x=%.0f u"
+                            % (rect[0], ART_ZONE[rect[0]]))
+
     for i in range(len(HUD)):
         for j in range(i + 1, len(HUD)):
             a, b = HUD[i], HUD[j]
@@ -96,7 +115,8 @@ def main():
         if size < 9:
             problems.append("font %s is %.1f u, below the 9 u floor" % (name, size))
 
-    print("HUD elements: %d, fonts: %s" % (len(HUD), ", ".join("%s=%du" % f for f in FONTS)))
+    print("HUD elements: %d, overlay plates: %d, fonts: %s"
+          % (len(HUD), len(OVERLAY), ", ".join("%s=%du" % f for f in FONTS)))
     if problems:
         for problem in problems:
             print("FAIL " + problem)

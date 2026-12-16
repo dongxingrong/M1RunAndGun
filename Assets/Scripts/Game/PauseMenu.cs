@@ -21,6 +21,7 @@ namespace M0.Game
         GUIStyle button;
         GUIStyle buttonPrimary;
         float s = -1f;
+        bool fontOn;
 
         public void Toggle()
         {
@@ -49,7 +50,7 @@ namespace M0.Game
             }
 
             float scale = Screen.height / ArtSpec.CanvasH;
-            if (title == null || Mathf.Abs(scale - s) > 0.001f)
+            if (title == null || Mathf.Abs(scale - s) > 0.001f || fontOn != UiFont.Available)
             {
                 s = scale;
                 BuildStyles();
@@ -135,6 +136,12 @@ namespace M0.Game
             buttonPrimary.normal.textColor = ArtSpec.Paper;
             buttonPrimary.hover.textColor = ArtSpec.WhiteHot;
             buttonPrimary.active.textColor = ArtSpec.WhiteHot;
+
+            fontOn = UiFont.Apply(title);
+            UiFont.Apply(body);
+            UiFont.Apply(small);
+            UiFont.Apply(button);
+            UiFont.Apply(buttonPrimary);
         }
     }
 }
