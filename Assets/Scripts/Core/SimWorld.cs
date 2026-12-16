@@ -1017,14 +1017,15 @@ namespace M0.Sim
             if (boss.IsOverseer)
             {
                 // No stun for the overseer: the phase change opens the core instead, which is the
-                // damage window the whole stage teaches the player to wait for.
+                // damage window the whole stage teaches the player to wait for. Reinforcements drop
+                // in from above the arena cover so they can never be spawned inside a locker.
                 boss.CoreT = 1.8f;
                 Shake(0.5f);
                 EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
                 EmitParticles(ParticleKind.Dust, new Vector2(boss.Pos.x, Blood.GroundY), Vector2.up, 14, 1.4f);
-                SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(boss.Pos.x - 180f, 0.02f));
-                SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(boss.Pos.x + 160f, 0.02f));
-                SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 60f, 0.02f));
+                SpawnDrop(EnemyKind.HeavyGunner, boss.Pos.x - 180f);
+                SpawnDrop(EnemyKind.HeavyGunner, boss.Pos.x + 120f);
+                SpawnDrop(EnemyKind.Hound, boss.Pos.x - 60f);
                 return;
             }
 
@@ -1051,9 +1052,19 @@ namespace M0.Sim
             Shake(0.6f);
             EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
             EmitParticles(ParticleKind.Dust, new Vector2(boss.Pos.x, Blood.GroundY), Vector2.up, 18, 1.6f);
-            SpawnEnemy(EnemyKind.HeavyGunner, new Vector2(boss.Pos.x - 150f, 0.02f));
-            SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 40f, 0.02f));
-            SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x + 50f, 0.02f));
+            SpawnDrop(EnemyKind.HeavyGunner, boss.Pos.x - 150f);
+            SpawnDrop(EnemyKind.Hound, boss.Pos.x - 40f);
+            SpawnDrop(EnemyKind.Hound, boss.Pos.x + 50f);
+        }
+
+        /// <summary>
+        /// Reinforcement entrance for the top floor: spawn above the arena cover and let gravity
+        /// place the enemy, so a summon can never start embedded in a locker or a crate.
+        /// </summary>
+        void SpawnDrop(EnemyKind kind, float x)
+        {
+            float clamped = Mathf.Clamp(x, Bounds.xMin + 40f, Bounds.xMax - 60f);
+            SpawnEnemy(kind, new Vector2(clamped, 64f));
         }
 
         public void HurtPlayer(SimPlayer player, float amount)
