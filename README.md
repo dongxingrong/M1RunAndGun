@@ -1,4 +1,6 @@
-# M5 Run And Gun
+# M6 Run And Gun
+
+M6 在 M5 的完整战役之上做**正式美术替换**：第一批占位剪影换成按 `art-spec.md` 生产的正式帧（主角 51 帧、屠夫 Boss 30 帧、三种敌人 64 帧、特效 15 帧），玩法代码零改动。详见 §0。
 
 M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏物分级 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效与粒子、M4 补上第二关与关卡流转之后，M5 收束成一条完整战役：
 
@@ -14,8 +16,118 @@ M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏�
 - 包：只依赖 **Cinemachine 2.9.7** 与 **Input System 1.7.0**（Universal RP 不启用）
 - 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
 - 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m5-level3`
-- 基线：`main` @ `08b23f2`（该合并提交已包含 M4 的 `8b2a1f3`，因此直接从 `main` 新建，未使用 `origin/feature/m4-level2`）
+- 分支：`feature/m6-art-p1`
+- 基线：`origin/feature/m5-level3` @ `99fba60`（M6 美术分支从该提交新建，未改动玩法代码）
+- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库只落实其中 P1 的第一批资源
+
+---
+
+## 0. M6 正式美术 P1（本次交付）
+
+把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
+
+### 0.1 交付物
+
+| 内容 | 位置 | 数量 |
+| --- | --- | --- |
+| 正式角色帧 | `Assets/Resources/Art/Char/` | **145** 张 |
+| 正式特效帧（128 px 单元） | `Assets/Resources/Art/VFX/` | **15** 张 |
+| 特效图集页 2048×2048 + 切图清单 | `Assets/Resources/Art/VFX/vfx_atlas_00.png` / `.json` | 1 页 |
+| 帧序预览（免开 Unity 直接看） | `Docs/ArtPreview/{player,boss,puppet,ija,dog}_frames.png` | 5 张 |
+| 生成器（纯 Python，无 PIL/numpy） | `Tools/gen_final_art.py` | — |
+| 规格校验器 | `Tools/verify_art_spec.py` | — |
+| 完整工程包 | `M6RunAndGun.zip` | — |
+
+### 0.2 生成方式
+
+```bash
+python3 Tools/gen_final_art.py            # 全部：角色 145 帧 + 特效 15 帧 + 图集
+python3 Tools/gen_final_art.py player     # 只重出主角（player / boss / puppet / ija / dog）
+python3 Tools/gen_final_art.py vfx        # 只重出特效与图集
+python3 Tools/gen_final_art.py sheet player /tmp/player.png   # 出帧序预览拼图
+python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
+```
+
+生成器自带扫描线光栅器（凸图元：胶囊 / 可旋转椭圆 / 多边形），流程是：
+
+1. 每个部件先按 **2.4 u 外扩**刷一遍墨色 `#14100E`，再刷部件自身的 3 阶色 —— 并集的内侧墨边被颜色盖掉，只留闭合外轮廓；
+2. 结构线 1.4 u / 细节线 0.9 u 用纯墨胶囊单独画在最上层；
+3. 3 倍超采样后用 **硬边多数表决**降采样（不羽化、不做 alpha 混合），每个输出像素都保持色板原色；
+4. 后处理：补掉单像素孔洞，并把剪影边界上非墨色的像素统一压成墨色，保证"描边闭合"这条硬约束；
+5. 整体按 `k = (高 − 2×2.4u) / 高` 缩放，让"填充 + 墨边"正好等于规范里的 256 / 224 / 384 / 104 px，墨边底边正好落在 pivot 线上。
+
+所有颜色都写成 `art-spec.md` §1 的 16 进制值，没有任何近似色或中间色。
+
+### 0.3 替换清单
+
+| 单位 | 帧数 | 画布 | Pivot | PPU | 帧表 |
+| --- | --- | --- | --- | --- | --- |
+| 主角 `player` | **51** | 320×320 | (0.5, **0.100**) | 4 | idle 8 / walk 8 / run 8 / fire 3 / reload 4 / crouch 2 / hurt 2 / death 8 / climb 4 / hang 2 / dash 2 |
+| 伪军 `puppet` | 22 | 320×320 | (0.5, 0.100) | 4 | idle 4 / walk 6 / fire 3 / hurt 2 / death 5 / crouch 2 |
+| 枪手 `ija` | 22 | 320×320 | (0.5, 0.100) | 4 | 同上（卡其军装 + 钢盔 + 步枪） |
+| 屠夫 Boss `boss` | **30** | 448×448 | (0.5, **0.071**) | 4 | idle 6 / walk 6 / fire 4 / hurt 2 / death 8 / roar 4 |
+| 猎犬 `dog` | 20 | 320×192 | (0.5, **0.167**) | 4 | idle 4 / run 8 / hurt 2 / death 4 / jump 2 |
+
+帧名严格是 `char_{unit}_{action}_{nn}.png`，序号 00 起连续、无跳号，与 `ArtLibrary` 的 clip 表逐项对齐（`Tools/verify_art_spec.py` 会校验集合是否完全一致，多一张少一张都算失败）。
+
+特效（`vfx_{类别}_{序号}.png`，128×128 / 32 u 单元）：
+
+| 文件 | 内容 |
+| --- | --- |
+| `vfx_blood_flash_00` / `vfx_blood_splat_00` / `vfx_blood_pool_00` | 血液三阶段：白闪 → 落地贴花 → 血泊 |
+| `vfx_muzzle_00..02` | 枪口火焰 3 帧（白心 + 灯光色尖角） |
+| `vfx_spark_00..02` | 命中火花 3 帧 |
+| `vfx_explosion_00..05` | 爆炸 6 帧（墨边 + 灯光核心 + 烟团） |
+
+### 0.4 需求动作与帧表的对应
+
+| 需求 | 落到哪几帧 | 说明 |
+| --- | --- | --- |
+| 待机 | `idle` 8 | 呼吸 1 u，围巾/头部独立摆动 |
+| 跑 | `run` 8（另带 `walk` 8） | 前倾 9°，大衣后摆加大；`walk` 保留给旧调用 |
+| 跳 / 落 | `climb` 4 / `hang` 2 | `PlayerView.PickAction` 在离地时按 `Vel.y` 正负二选一 |
+| 冲刺 / 翻滚 | `dash` 2 | 引擎里 `Rolling` 与 `Dashing` 共用该 clip |
+| 8 方向射击 | `fire` 3 + 武器挂件 | 躯干只有 3 帧后坐；8 个方向由武器挂件按 `Aim` 旋转实现（引擎现有做法），未拆 8 套躯干帧，见 §0.7 |
+| 受击 | `hurt` 2 | 剪影保持，闪白由 `EnemyView/PlayerView` 用 `#FFF6DC` 着色，不烘进图里 |
+| 死亡 | `death` 8 | 前 2 帧定性 + 6 帧倒地，倒地时脚底仍贴 pivot 线 |
+
+### 0.5 验收结果
+
+`python3 Tools/verify_art_spec.py` → **162 files checked, 0 problem(s)**，退出码 0。逐项覆盖：
+
+- [x] 画布尺寸与 §3.1 一致（320×320 / 448×448 / 320×192 / 128×128）
+- [x] 每帧 alpha 只有 0 / 255，无羽化；每个不透明像素都是色板原色（无近似色、无渐变）
+- [x] 内容不越出四周 32 px 留白，墨边底边不越过 pivot 线（倒地帧贴地）
+- [x] 剪影边界逐像素检查：全部是 `#14100E`，轮廓闭合
+- [x] 四点极限位置的外轮廓宽度落在 2.4 u 档（4 px 线宽档位之外没有别的线宽）
+- [x] 帧名公式、序号连续性、与 `ArtLibrary` clip 表集合完全一致（145/145）
+- [x] 与 PH 同名同尺寸配对 145/145，可直接"覆盖 PNG"替换，不需要改导入设置
+- [x] 渲染剪影高度：主角 63.8 u / 屠夫 95.0 u / 伪军 55.2 u / 枪手 58.2 u / 猎犬 25.0 u（规范 64 / 96 / 56 / 58 / 26 u，误差 ≤ 1 u）
+- [x] 特效帧 128×128、血特效只用 `blood / blood_lt / blood_dk` 三阶、图集页 2048×2048 且清单坐标一致
+
+### 0.6 需要在 Unity 编辑器里目视确认
+
+脚本能验的只有几何与色板，以下必须在编辑器里看：
+
+1. 进 Play，按 **F3** 循环画质到 `Final`，看 Console 的 `[M5] Art quality -> Final loaded: N missing: M`：`loaded` 应随镜头推进增长，`missing` 应为 0（若不为 0，说明 Resources 路径或文件名对不上）。
+2. **脚底贴地**：站到平地，确认墨边底边正好压在 y=318 的地面线上，没有悬空或陷进地面（本批资源是按"含墨边 256 px"对齐的，若引擎侧再缩放会出现 1–2 px 偏差）。
+3. **武器挂件对位**：主角是空手帧 + 独立武器 Sprite，确认 `hand_r` 处枪的位置落在双手之间，射击/装填帧不脱手（挂点是引擎固定 (4, 34)，本批所有帧的右手都按这个点摆位）。
+4. **翻转**：向左跑时 `flipX` 后帽子、围巾、武器都正常，没有镜像文字类问题。
+5. **25% 缩放眯眼测试**：主角 / 远程敌 / 近战敌 / 犬 / Boss 五类剪影能区分；在 `#14100E` 纯黑背景与 `#256A67` 天空背景下各截一张，轮廓都清楚。
+6. **Boss 死亡**：屠夫平躺帧会用到左右留白（96 u 身高平躺几乎占满 384 px 内容区），确认在场地边缘/掩体旁不穿帮。
+7. **排序**：角色与可破坏物交叠时，`orderInLayer = -round(y*10)` 下脚下优先的观感是否正常。
+
+### 0.7 未完成与已知限制
+
+按"时间只够一部分时优先主角和屠夫"的顺序，本批完成：主角 → 屠夫 → 三种敌人 → 特效出图。以下明确**未完成**：
+
+- **特效未接运行时**：`BloodView` / `FxView` 仍走 `ArtDraw` 的程序化圆片与贴花，`Assets/Resources/Art/VFX/` 里的正式图已就绪但没有任何代码加载它们（接它要改 `BloodView`/`FxView` 的缩放与池化逻辑，与"尽量不改代码"冲突，留给下一批）。因此在 `Final` 档下，特效仍是程序化绘制，不是本批 PNG。
+- **武器挂件未重制**：`weapon_mauser/mp18/arisa/knife` 仍是 `PH_` 占位（P1-4）。
+- **P1 其余项未做**：3 套房间背景（P1-5）、掩体图集（P1-6）、UI 皮肤（P1-8）。
+- **其它敌种未重制**：`spy` / `ijaspy` 仍用 `PH_`（第一关实际只用 puppet / ija / dog，不影响第一关观感）。
+- **8 方向射击**没有拆成 8 套躯干帧：`ArtLibrary` 的 clip 表是固定的 51 帧，拆方向必须扩表（代码改动），本批按"同名同帧数"约束保持 3 帧后坐。
+- **倒地帧会占用左右留白**：96 u 的 Boss 平躺时长度约等于内容区宽度，横向 32 px 留白无法完全保住；已保证不越出画布、不穿地。
+- 生成器是程序化矢量风（胶囊拼装 + 3 阶平涂 + 墨边），**不是手绘线稿**：轮廓、比例、动作节奏符合规范，但笔触细节（衣褶、面部表情、布料抖动）不如手绘细腻，属于"C 档可上线的正式占位"。
 
 ---
 
@@ -301,6 +413,8 @@ Assets/
       ArtLibrary.cs / ArtSpec.cs
 Tools/
   gen_placeholder_art.py        # 占位美术生成脚本（可选，工程本身不依赖）
+  gen_final_art.py              # M6：正式美术生成器（角色 145 帧 + 特效 15 帧 + 图集）
+  verify_art_spec.py            # M6：资源规格校验（尺寸/pivot/色板/描边/帧序）
   preview_layout.py             # 关卡布局预览脚本
 ```
 
@@ -308,9 +422,12 @@ Tools/
 
 ## 8. 交付与提交
 
-- 分支：`feature/m5-level3`
-- 基线：`main` @ `08b23f2`（已包含 M4 的 `8b2a1f3`；不需要回退 `origin/feature/m4-level2`）
+- 分支：`feature/m6-art-p1`
+- 基线：`origin/feature/m5-level3` @ `99fba60`（M6 分支由该提交新建）
 - 交付物：
-  - `M5RunAndGun.zip`（完整工程，不含 `Library/`、`Temp/`、`obj/`）
+  - `M6RunAndGun.zip`（完整工程，含 M6 正式美术；不含 `Library/`、`Temp/`、`obj/`）
   - 本 README
+  - `Assets/Resources/Art/Char/` 145 张角色帧 + `Assets/Resources/Art/VFX/` 15 帧与图集页
+  - `Tools/gen_final_art.py` / `Tools/verify_art_spec.py`（可复现、可复验）
+- 验收：`python3 Tools/verify_art_spec.py` → `162 files checked, 0 problem(s)`
 - 推送：见本次任务最终报告；若远端拒绝，会附上 `git push` 的原始错误，不反复重试。
