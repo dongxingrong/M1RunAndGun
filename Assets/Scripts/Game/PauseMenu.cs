@@ -8,21 +8,22 @@ using UnityEngine.InputSystem;
 namespace M0.Game
 {
     /// <summary>
-    /// Pause overlay. GameRoot stops feeding the fixed 60 Hz simulation while Paused is true, so the
-    /// world freezes exactly where it was. The binding list edits the Input System maps at runtime
-    /// and writes their overrides to PlayerPrefs.
+    /// Pause overlay, M9 paper skin. GameRoot stops feeding the fixed 60 Hz simulation while
+    /// Paused is true, so the world freezes exactly where it was. The panel keeps the M3 binding
+    /// editor: rows write their overrides to PlayerPrefs, and M9 adds restart / quit to title.
     /// </summary>
     public sealed class PauseMenu : MonoBehaviour
     {
         public bool Paused { get; private set; }
+        public GameRoot Root;
 
         GUIStyle title;
         GUIStyle body;
         GUIStyle small;
         GUIStyle button;
-        GUIStyle row;
+        GUIStyle buttonPrimary;
+        GUIStyle rowLabel;
         float s = -1f;
-        Texture2D white;
 
 #if ENABLE_INPUT_SYSTEM
         BindingProfile tab = BindingProfile.Keyboard;
@@ -82,11 +83,6 @@ namespace M0.Game
                 return;
             }
 
-            if (white == null)
-            {
-                white = Texture2D.whiteTexture;
-            }
-
             float scale = Screen.height / ArtSpec.CanvasH;
             if (title == null || Mathf.Abs(scale - s) > 0.001f)
             {
@@ -95,41 +91,54 @@ namespace M0.Game
             }
 
             GUI.depth = -10;
-            Color previous = GUI.color;
-            GUI.color = new Color(0.03f, 0.02f, 0.02f, 0.72f);
-            GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), white);
-            GUI.color = previous;
+            UiSkin.Veil(0.74f);
 
-            Rect panel = U(126f, 24f, 388f, 312f, s);
-            PaperPanel(panel);
+            Rect panel = U(96f, 16f, 448f, 328f, s);
+            UiSkin.Plate(panel, s);
 
-            GUI.Label(U(142f, 32f, 300f, 24f, s), "PAUSED", title);
-            GUI.Label(U(142f, 56f, 356f, 14f, s), "SIMULATION FROZEN  -  ESC / START RESUMES", small);
+            GUI.Label(U(114f, 22f, 300f, 30f, s), "PAUSED", title);
+            GUI.Label(U(114f, 50f, 400f, 16f, s), "SIMULATION FROZEN   -   ESC / START RESUMES", small);
+            UiSkin.Rule(U(114f, 66f, 412f, 2f, s), s);
 
-            if (GUI.Button(U(142f, 76f, 150f, 22f, s), "RESUME", button))
+            if (UiSkin.Button(U(114f, 74f, 122f, 24f, s), "RESUME", buttonPrimary, s,
+                    UiSkin.ButtonKind.Primary))
             {
                 SetPaused(false);
             }
 
-#if ENABLE_INPUT_SYSTEM
-            if (GUI.Button(U(300f, 76f, 150f, 22f, s), "RESET BINDS", button) && !InputBindings.Rebinding)
+            if (UiSkin.Button(U(244f, 74f, 132f, 24f, s), "RESTART STAGE", button, s,
+                    UiSkin.ButtonKind.Idle) && Root != null)
             {
-                InputBindings.ResetOverrides();
+                Root.RestartStage();
             }
 
-            if (GUI.Button(U(142f, 104f, 150f, 20f, s), "KEYBOARD + MOUSE",
-                    tab == BindingProfile.Keyboard ? button : row))
+            if (UiSkin.Button(U(384f, 74f, 142f, 24f, s), "QUIT TO TITLE", button, s,
+                    UiSkin.ButtonKind.Idle) && Root != null)
+            {
+                Root.EnterMenu();
+            }
+
+#if ENABLE_INPUT_SYSTEM
+            if (UiSkin.Button(U(114f, 106f, 150f, 20f, s), "KEYBOARD + MOUSE",
+                    tab == BindingProfile.Keyboard ? buttonPrimary : button, s,
+                    tab == BindingProfile.Keyboard ? UiSkin.ButtonKind.Primary : UiSkin.ButtonKind.Idle))
             {
                 tab = BindingProfile.Keyboard;
             }
 
-            if (GUI.Button(U(300f, 104f, 150f, 20f, s), "GAMEPAD",
-                    tab == BindingProfile.Gamepad ? button : row))
+            if (UiSkin.Button(U(272f, 106f, 150f, 20f, s), "GAMEPAD",
+                    tab == BindingProfile.Gamepad ? buttonPrimary : button, s,
+                    tab == BindingProfile.Gamepad ? UiSkin.ButtonKind.Primary : UiSkin.ButtonKind.Idle))
             {
                 tab = BindingProfile.Gamepad;
             }
 
-            float y0 = 130f;
+            if (UiSkin.Button(U(430f, 106f, 96f, 20f, s), "RESET BINDS", button, s,
+                    UiSkin.ButtonKind.Idle) && !InputBindings.Rebinding)
+            {
+                InputBindings.ResetOverrides();
+            }
+
             int visible = 0;
             List<RebindEntry> entries = InputBindings.Entries;
             for (int i = 0; i < entries.Count; i++)
@@ -142,12 +151,13 @@ namespace M0.Game
 
                 int column = visible / 7;
                 int rowIndex = visible % 7;
-                float x = 138f + column * 178f;
-                float y = y0 + rowIndex * 19f;
+                float x = 112f + column * 212f;
+                float y = 136f + rowIndex * 23f;
 
-                GUI.Label(U(x, y + 2f, 80f, 16f, s), entry.Label, small);
+                GUI.Label(U(x, y + 2f, 76f, 18f, s), entry.Label, rowLabel);
                 string value = InputBindings.Rebinding ? "..." : entry.Current;
-                if (!InputBindings.Rebinding && GUI.Button(U(x + 80f, y, 94f, 17f, s), value, row))
+                if (UiSkin.Button(U(x + 78f, y, 96f, 19f, s), value, button, s,
+                        UiSkin.ButtonKind.Idle) && !InputBindings.Rebinding)
                 {
                     pending = entry;
                     pendingDelay = 0.12f;
@@ -156,17 +166,17 @@ namespace M0.Game
                 visible++;
             }
 
-            if (InputBindings.Rebinding || pending != null)
-            {
-                GUI.Label(U(142f, 296f, 356f, 16f, s),
-                    "PRESS A KEY / BUTTON  -  ESC CANCELS", body);
-            }
+            GUI.Label(U(112f, 300f, 416f, 16f, s),
+                InputBindings.Rebinding || pending != null
+                    ? "PRESS A KEY / BUTTON   -   ESC CANCELS"
+                    : "CLICK A VALUE TO REBIND", small);
 #else
-            GUI.Label(U(142f, 108f, 356f, 16f, s), "REBINDING NEEDS THE NEW INPUT SYSTEM BACKEND", small);
-            GUI.Label(U(142f, 128f, 356f, 16f, s), "PROJECT SETTINGS > PLAYER > ACTIVE INPUT HANDLING", small);
+            GUI.Label(U(114f, 110f, 416f, 16f, s), "REBINDING NEEDS THE NEW INPUT SYSTEM BACKEND", small);
+            GUI.Label(U(114f, 130f, 416f, 16f, s), "PROJECT SETTINGS > PLAYER > ACTIVE INPUT HANDLING", small);
 #endif
 
-            GUI.Label(U(142f, 322f, 356f, 14f, s), "F3 ART QUALITY   F1 HELP   F2 JOIN", small);
+            UiSkin.Rule(U(112f, 318f, 416f, 2f, s), s);
+            GUI.Label(U(112f, 324f, 416f, 16f, s), "F3 ART QUALITY   F1 HELP   F2 JOIN", small);
             GUI.color = Color.white;
         }
 
@@ -178,59 +188,35 @@ namespace M0.Game
         void BuildStyles()
         {
             title = new GUIStyle(GUI.skin.label);
-            title.fontSize = Mathf.RoundToInt(20f * s);
+            title.fontSize = Mathf.RoundToInt(18f * s);
             title.fontStyle = FontStyle.Bold;
             title.normal.textColor = ArtSpec.Ink;
 
             body = new GUIStyle(title);
-            body.fontSize = Mathf.RoundToInt(11f * s);
+            body.fontSize = Mathf.RoundToInt(10f * s);
             body.fontStyle = FontStyle.Normal;
 
             small = new GUIStyle(body);
             small.fontSize = Mathf.RoundToInt(9f * s);
             small.normal.textColor = ArtSpec.Ink2;
 
-            button = new GUIStyle(GUI.skin.button);
-            button.fontSize = Mathf.RoundToInt(9.5f * s);
+            button = new GUIStyle(body);
+            button.fontSize = Mathf.RoundToInt(10f * s);
             button.fontStyle = FontStyle.Bold;
-            button.normal.textColor = ArtSpec.Paper;
-            button.hover.textColor = ArtSpec.WhiteHot;
-            button.active.textColor = ArtSpec.Ink;
-            button.normal.background = SolidTexture(ArtSpec.Ink);
-            button.hover.background = SolidTexture(ArtSpec.Ink2);
-            button.active.background = SolidTexture(ArtSpec.Crimson);
+            button.alignment = TextAnchor.MiddleLeft;
+            button.padding = new RectOffset(Mathf.RoundToInt(12f * s), 0, 0, 0);
+            button.normal.textColor = ArtSpec.Ink;
+            button.hover.textColor = ArtSpec.Ink;
+            button.active.textColor = ArtSpec.WhiteHot;
 
-            row = new GUIStyle(button);
-            row.fontStyle = FontStyle.Normal;
-            row.normal.textColor = ArtSpec.Ink;
-            row.hover.textColor = ArtSpec.Crimson;
-            row.normal.background = SolidTexture(ArtSpec.Paper2);
-            row.hover.background = SolidTexture(ArtSpec.Paper);
-            row.active.background = SolidTexture(ArtSpec.Gold);
-        }
+            buttonPrimary = new GUIStyle(button);
+            buttonPrimary.normal.textColor = ArtSpec.Paper;
+            buttonPrimary.hover.textColor = ArtSpec.WhiteHot;
+            buttonPrimary.active.textColor = ArtSpec.WhiteHot;
 
-        static Texture2D SolidTexture(Color color)
-        {
-            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            texture.SetPixels(new[] { color, color, color, color });
-            texture.Apply();
-            return texture;
-        }
+            rowLabel = new GUIStyle(small);
+            rowLabel.alignment = TextAnchor.MiddleLeft;
 
-        void PaperPanel(Rect rect)
-        {
-            Color previous = GUI.color;
-            float ink = ArtSpec.LineOuter * s;
-            GUI.color = new Color(ArtSpec.Ink.r, ArtSpec.Ink.g, ArtSpec.Ink.b, 0.5f);
-            GUI.DrawTexture(new Rect(rect.x + 5f * s, rect.y + 5f * s, rect.width, rect.height), white);
-            GUI.color = ArtSpec.Paper;
-            GUI.DrawTexture(rect, white);
-            GUI.color = ArtSpec.Ink;
-            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, ink), white);
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - ink, rect.width, ink), white);
-            GUI.DrawTexture(new Rect(rect.x, rect.y, ink, rect.height), white);
-            GUI.DrawTexture(new Rect(rect.xMax - ink, rect.y, ink, rect.height), white);
-            GUI.color = previous;
         }
     }
 }

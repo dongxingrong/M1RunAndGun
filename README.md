@@ -1,27 +1,171 @@
-# M8 Run And Gun
+# M9 Run And Gun
 
-M8 在 M7 之上补 **P2-1 分区背景 + P1-6 掩体图集**，并修掉 M7 遗留的"上/下瞄准枪管穿头"。所有分区背景是 640×360 的五层视差 PNG（L0 0 / L1 0.18 / L2 0.42 / L3 1.0 / L4 1.25 + FX 0.5），按 `BackdropZone` 切换，缺图自动落回 M2 的程序化画法；四档掩体（木/金属/砖石/爆炸物）换成"完好 / 受损 / 破碎 + 碎片"四态图，碰撞尺寸与 `SimProp` 完全未改。角色比例、碰撞盒、玩法数值一律未动。详见 §0。
+M9 在 M8 之上做 **UI 与品牌视觉**：HUD 正式皮肤、SHANGHAI NOIR 标题 Logo 与主菜单、关卡选择、暂停、关卡结算 / MISSION COMPLETE / 滚动字幕，全部统一到 **纸片 + 月份牌日场** 的 1930 年代上海视觉。UI 第一次有了自己的 PNG 资产目录 `Assets/Resources/Art/UI/`（28 张，PPU 4，9-slice），由 `UiSkin` 在 IMGUI 里按 9-slice 绘制；`ArtQuality.Procedural` 或整目录缺失时逐元素回退到 M5 的代码画法。角色、碰撞盒、玩法数值、波次与 Boss 逻辑一律未改。详见 §0。
 
-M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏物分级 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效与粒子、M4 补上第二关与关卡流转之后，M5 收束成一条完整战役：
+M1 的单场景斜坡原型，经过 M2 连续关卡、M3 可破坏物 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效、M4 第二关、M5 三关战役、M6-M8 角色 / 特效 / 背景 / 掩体之后，M9 收束了界面层：
 
 - 第三关：**百乐门入口与舞厅 → 后台走廊与化妆间 → No.76 总部顶层**，三段式推进。
-- 敌人组合再升级：新增 **重装枪手**（正面装甲、五连发），第三关 20 波按区域递进。
+- 敌人组合：伪军、间谍、日军、日军间谍、重装枪手、尸化犬，第三关 20 波按区域递进。
 - 关底最终 Boss **THE OVERSEER**：三阶段，滑步保距 + 点射 / 扇形弹幕 + 核心弱点 + 两次召唤。
-- Boss 死亡 → **结局结算** → **滚动字幕** → 回主菜单；三关全部解锁，三关各自保存最快时间。
+- Boss 死亡 → **结算报告** → **MISSION COMPLETE** → **滚动字幕** → 回主菜单；三关各自保存最快时间。
 
-音频仍然全部运行时合成；UI 面板仍由 `ArtDraw` 程序化绘制。角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**，删掉整个 `Art/` 目录游戏也能跑，只是回到 M5/M7 的纯代码画面。
+音频仍然全部运行时合成；世界层角色、特效、背景与掩体读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**；UI 层走 `UiSkin`，`Procedural` 档回到 M5 的纯代码面板。
 
 - 引擎：Unity **6000.0.58f1**
 - 包：只依赖 **Cinemachine 2.9.7** 与 **Input System 1.7.0**（Universal RP 不启用）
 - 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
 - 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m8-scenes`
-- 基线：`origin/feature/m7-art-p2` @ `2e75ea9`（M8 从 M7 美术分支新建，玩法代码未改）
-- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库落实 P2-1 分区背景、P1-6 掩体图集与瞄准挂点修复
+- 分支：`feature/m9-ui`
+- 基线：`origin/feature/m8-scenes` @ `501b258`（`main` @ `24f7cc5` 不含 M8，按规则从 M8 分支新建）
+- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库落实 P1-8 UI 皮肤、P2-3 标题 Logo、P2-4 月份牌日场视觉
 
 ---
 
-## 0. M8 场景与掩体（本次交付）
+## 0. M9 UI 与品牌视觉（本次交付）
+
+一句话：**把 M5 的代码面板换成一套可替换的纸片皮肤，并补上标题 Logo、主菜单、关卡选择、任务卡、结算与字幕。**
+
+### 0.1 交付物
+
+| 内容 | 位置 | 数量 |
+| --- | --- | --- |
+| UI 皮肤 / 品牌 PNG | `Assets/Resources/Art/UI/` | **28 张**（含 11 个图标） |
+| 运行时皮肤 | `Assets/Scripts/Art/UiSkin.cs` | 1 个新脚本 |
+| HUD / 菜单 / 结算 / 字幕重做 | `Assets/Scripts/Game/Hud.cs` | 全文件重写 |
+| 暂停菜单重皮 + 重开 / 回标题 | `Assets/Scripts/Game/PauseMenu.cs` | 全文件重写 |
+| 菜单流程 / 任务卡计时 / 结果返回 | `Assets/Scripts/Game/GameRoot.cs` | 增量修改 |
+| 菜单上下 / 返回键（键鼠 + 手柄） | `Assets/Scripts/Game/InputRouter.cs` | 3 个输入分支都补齐 |
+| UI 导入规则（PPU 4、pivot 居中） | `Assets/Editor/ArtImportRules.cs` | 增量修改 |
+| UI 生成器 | `Tools/gen_ui_art.py` | 1 个新脚本 |
+| 资源规格校验（扩到 UI） | `Tools/verify_art_spec.py` | 增量修改 |
+| 版式校验（安全区 / 不重叠 / 9u 下限） | `Tools/verify_ui_layout.py` | 1 个新脚本 |
+| C# 离线检查 | `Tools/verify_cs.py` | 1 个新脚本 |
+| 素材总览 / 三张画面 mock | `Docs/ArtPreview/ui_kit.png`、`ui_menu_mock.png`、`ui_hud_mock.png`、`ui_results_mock.png`、`ui_screens.png` | 5 张 |
+| 完整工程包 | `M9RunAndGun.zip` | — |
+
+### 0.2 资源规格
+
+所有 UI 图都是 **调色板 1:1、硬边 alpha（0 / 255）、无羽化**；1 u = 4 px。
+
+| 资产 | 画布 | 9-slice 边 | 用途 |
+| --- | --- | --- | --- |
+| `ui_panel_paper` | 96×96 | 20 px = 5 u | 玩家面板、信息卡、结算底板；纸面 + 2.4 u 墨边 + 黄铜角钉 |
+| `ui_panel_ink` | 96×96 | 20 px | 深色卡（字幕 / 暂停备用） |
+| `ui_btn_idle / hover / active / locked` | 96×48 | 12 px = 3 u | 菜单与按钮四态；active 为猩红 CTA，locked 为纸-2 + 墨色斜纹 |
+| `ui_slot_frame / ui_slot_active` | 48×24 | 8 px = 2 u | 三个武器槽；当前槽猩红 |
+| `ui_bar_frame` | 64×16 | 8 px | 血条 / 救援条 / Boss 条凹槽 |
+| `ui_bar_fill_hp / gold / jade` | 32×12 | — | 三色填充，各 3 阶（亮 / 基 / 暗，不加黑） |
+| `ui_boss_frame` | 160×40 | 20 px | Boss 铭牌，黄铜内线 + 角钉 |
+| `ui_stamp_frame` | 128×48 | 12 px | 检查点 / CLEARED 印章，中间镂空可叠字 |
+| `ui_icon_*` | 32×32 | — | hp / ammo / weapon / molotov / boss / clock / lock / check / pause / star / wave，共 11 个 |
+| `ui_logo_title` | 512×160 | — | **SHANGHAI NOIR** 两行锁版：墨描边 + 纸字 + 黄铜侧饰 + 猩红分隔 |
+| `ui_menu_daycard` | 640×360 | — | 月份牌日场：暖色三段天空、日轮、砖楼、玉绿拱门、灯笼、1937 日历牌、墨 + 黄铜画框 |
+| `ui_menu_photo` | 192×128 | — | 菜单右侧月份牌人像（玉绿椭圆、旗袍、折扇） |
+
+生成：`python3 Tools/gen_ui_art.py`（自带栅格器，无 PIL；同时重出 `Docs/ArtPreview/` 的 5 张预览）。
+
+### 0.3 HUD 版式（640×360，最小 9 u）
+
+| 元素 | 位置 (x, y, w, h) | 说明 |
+| --- | --- | --- |
+| P1 面板 | 12, 12, 244, 64 | 血滴图标 + `P1` + 武器名 + `82/100 HP` + 血条 + 三槽 + 弹量 + 燃烧瓶数 |
+| P2 面板 | 12, 82, 244, 64 | 双人时出现，强调色改黄铜金 |
+| 状态面板 | 384, 12, 244, 46 | `STAGE / ZONE` + `WAVE n/m` + `TIME` |
+| 阶段提示 | 262, 62, 248, 22 | 开局 3.2 s，任务卡期间隐藏 |
+| 闸门提示 | 262, 86, 248, 22 | 关门 / 开门 |
+| 拾取提示 | 262, 112, 168, 26 | 弹药 / 燃烧瓶图标 + `+6 AMMO` |
+| 检查点印章 | 208, 148, 224, 52 | 有队友倒地时让位，不叠 |
+| 倒地卡 | 262, 140 / 192, 228, 46 | 倒计时 + 救援进度条（金） |
+| 拾取交互 | 262, 206, 248, 22 | 有人倒地时不画 |
+| P2 加入提示 | 176, 228, 264, 20 | 单人且 Boss 未出场时 |
+| Boss 铭牌 | 150, 248, 296, 38 | 名字 + 阶段 / 弱点提示 + 血条 |
+| Boss 击破卡 | 150, 240, 296, 52 | 占用 Boss 铭牌位置，1.4 s 后进结算 |
+| 帮助条 | 12, 296, 320, 52 | 三行 9 u 操作说明，F1 折叠 |
+
+- 字号：标题 18 u / 小标题 13 u / 按钮 11 u / 正文 10 u / 最小 9 u；不允许 9 u 以下正文。
+- 命中白闪、受击放射线、血贴花仍然走 M6-M8 的管线，未改。
+- `Tools/verify_ui_layout.py` 把上表固化成检查：12 u 安全边、互斥元素、右下 190×120 闷键区、9 u 下限。
+
+### 0.4 主菜单、关卡选择与 Logo
+
+菜单不是一张静态图，而是 `GameRoot` 的小状态机（`MenuPage` 0 = 根菜单，1 = 关卡选择）：
+
+| 项 | 行为 |
+| --- | --- |
+| START STAGE 1 | 直接开局第一关 |
+| CONTINUE STAGE n | 从已解锁的最高关继续（`ContinueLevel`） |
+| STAGE SELECT | 进入三关列表：编号、分区、**锁定态**、**最快时间** |
+| QUIT | 编辑器内 `isPlaying = false`，Player 里 `Application.Quit()` |
+
+- 键盘 `W/S`、`↑/↓`、手柄十字键 / 左摇杆上下移动；`Enter / Space / 手柄 A` 确认；`Esc / 手柄 B` 返回。鼠标可直接点按钮与关卡行。
+- 右侧信息卡随选中项切换：关卡、最快时间、战役进度，并放月份牌人像。
+- 标题区优先读 `ui_logo_title`；缺图时退回 `SHANGHAI NOIR` 文本标题，不会空白。
+- 关卡选择的三行都是可点区域：未解锁行画锁定纹理 + 锁图标，点击无效。
+
+### 0.5 结算、MISSION COMPLETE 与滚动字幕
+
+- 结算底板是 480×292 的纸卡，背景是月份牌日场 + 62 % 墨色遮罩，不再压暗游戏画面；标题 18 u、数据 13 u、说明 9 u。
+- 1 / 2 关标题为 `STAGE n CLEAR`，第 3 关为 **MISSION COMPLETE**，副标 `No.76 HAS FALLEN - THE CAMPAIGN IS OVER`。
+- 右侧盖 `CLEARED / COMPLETE` 印章与通关时间；左侧 TIME / KILLS / ACCURACY + 双人阵亡数。
+- 主按钮走 `ui_btn_active`（猩红）；`ResultsDelay > 0` 时禁用 1.4 s；`Esc` 回标题。
+- 字幕：`SHANGHAI NOIR` 小 Logo + 21 行制作名单（CAST / STAGES / ART / SOUND / M1-M9），组内裁剪滚动，`Enter / Space / A` 回菜单。
+
+### 0.6 关卡开始任务卡
+
+- 每次 `StartLevel` 冻结固定步长 **2.4 s** 并叠一张 360×196 纸卡：`STAGE n`、分区、MISSION 一行目标、分区列表、`ENTER / SPACE TO SKIP`。
+- 任意确认 / 返回键立即跳过；冻结期间不推进模拟，敌人不会偷跑。
+- 这是"过场卡"的版式实现，**P2-4 的三张手绘过场插画未出图**（见 §0.9）。
+
+### 0.7 程序化回退与 F3
+
+- `UiSkin.Active` 直接看 `ArtLibrary.Quality`：`Procedural` 档不加载任何 UI PNG，`Plate / Bar / Slot / Button / DayCard` 全部走代码画法（纸面 + 墨边 + 硬投影）。
+- 单个文件缺失只影响该元素：例如没有 `ui_bar_frame`，血条退化为墨框 + 纸槽；没有 Logo 就画文本标题。
+- F3 循环三档，HUD 与菜单立即换肤，不需要重开关卡。
+
+### 0.8 校验结果
+
+```
+python3 Tools/verify_art_spec.py
+→ 346 files checked, 0 problem(s)     # 318 张旧资产 + 28 张 UI
+
+python3 Tools/verify_ui_layout.py
+→ HUD elements: 14, fonts: title=18u ... small=9u
+→ layout ok: safe border, no unintended overlap, panic corner clear, 9 u floor
+
+python3 Tools/verify_cs.py
+→ 44 .cs files, 82 types declared
+→ UI literals referenced: 19, PNGs on disk: 28
+→ 0 problem(s)
+```
+
+- UI 资产：28 张全部尺寸命中、纯调色板、0/255 alpha；面板/按钮外圈闭合墨边；印章中间镂空；图标有墨线且不触边。
+- C#：花括号 / 圆括号 / 方括号配对、`#if/#endif` 配对、`Type.Member` 交叉引用（`Root.*` / `UiSkin.*` / `ArtSpec.*`）、`ui_*` 字面量对应的 PNG 存在，44 个文件 0 问题。**不是 Roslyn 编译**，仍需 Unity 里真编译（§0.9 第 1 条）。
+- 未改动：`SimPlayer` / `SimEnemy` / `SimWorld` / `SimProp` / `Models` 的数值、碰撞盒、64 u / 96 u 比例、波次与 Boss 逻辑。
+
+### 0.9 需要在 Unity 编辑器里目视确认
+
+1. **真编译**：打开工程看 Console 是否 0 error；`Assets/Resources/Art/UI/` 首次导入应为 Sprite / PPU 4 / pivot 居中 / Clamp / 无 mipmap（`ArtImportRules`）。
+2. **HUD 字号**：1080p（3×）与 720p（2×）各跑一关，确认 9 u 说明、10 u 弹量、`WAVE / TIME` 不糊、不截断；重点看双人时 P2 面板与右侧提示是否挤压。
+3. **9-slice 接缝**：把窗口改成非 16:9（如 16:10、4:3），检查面板四角不变形、纸面不出现拉伸条纹、黄铜角钉保持 5 u。
+4. **菜单**：键盘上下 + 鼠标悬停 + 手柄十字键各走一遍；确认选中项猩红 CTA、未选中纸按钮、信息卡随项切换、`STAGE SELECT` 的锁定行不可点、最快时间与 `ProgressStore` 一致。
+5. **任务卡**：每次开局看 2.4 s 冻结与跳过；卡面文字不溢出，分区名与本关一致。
+6. **结算 / 字幕**：三关各打一次（可用 `MISSION COMPLETE` 路径），确认长 Boss 名、双人阵亡数、`CLEARED` 印章、按钮禁用 1.4 s、Esc 回标题、字幕滚动不越界。
+7. **暂停**：重绑列表 2 列 7 行是否可读，RESUME / RESTART STAGE / QUIT TO TITLE 是否都生效，重开后是否保留双人。
+8. **F3 回退**：切到 `Procedural`，HUD / 菜单 / 结算应回到代码面板且不报错；再切回 `Final` 应恢复 PNG。
+9. **闷键区**：HUD 最右下 190×120 不应出现提示文字（本批已按坐标避开，仍建议目视确认一次）。
+
+### 0.10 未完成 / 已知限制
+
+- **标题 Logo 是程序生成的像素字锁版**，不是手绘字形；`NOIR` 的描边在 4K 下可能显粗，需要手绘字时直接覆盖同名 512×160 PNG 即可。
+- **P2-4 的三张手绘过场插画未出图**：任务卡只做了版式与文字，没有人物 / 场景插画层。
+- **没有引入自定义字体**：正文仍用 Unity 内置字体，9 u 在低分辨率下不如专用像素字锐利；`Assets/Resources/Fonts` 仍是空的。
+- **界面文案只有英文**：内置字体缺中文字形，本批没有做中文 UI；`SHANGHAI NOIR` 品牌名与关卡名保持英文。
+- **菜单没有音量 / 显示设置页**，暂停页仍只做重绑；手柄导航没有焦点音效。
+- 字幕时间轴与滚动速度写死在 `Hud.DrawCredits`（16 u/s），没有编辑期配置。
+
+---
+
+## 0A. M8 场景与掩体（上一批）
 
 三件事：**十套分区背景（9 个既有 BackdropZone + 新增巷口）**、**四档掩体三态加碎片**、**上/下瞄准枪管穿头修复**。
 
@@ -133,7 +277,7 @@ python3 Tools/verify_aim_grip.py
 
 ---
 
-## 0A. M7 美术 P2（上一批，已完成）
+## 0B. M7 美术 P2（上上批，已完成）
 
 
 三件事：**特效接运行时**、**武器挂件 + 8 方向躯干**、**剩余两种敌人换正式帧**。仍然是"文件驱动"：`ArtLibrary` 按规范路径加载，丢 PNG 进去即生效，代码只负责换算尺寸与选择帧。
@@ -252,7 +396,7 @@ C# 侧（沙箱无 Unity 编辑器，只能做有限编译校验）：
 
 ---
 
-## 0B. M6 正式美术 P1（上上批，已完成）
+## 0C. M6 正式美术 P1（上上上批，已完成）
 
 把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
 
@@ -365,12 +509,12 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.1 打开工程
 
-1. 解压 `M8RunAndGun.zip`。
-2. Unity Hub → Add → 选择解压后的 `M5RunAndGun` 文件夹，用 6000.0.58f1 打开。
+1. 解压 `M9RunAndGun.zip`。
+2. Unity Hub → Add → 选择解压后的 `M9RunAndGun` 文件夹，用 6000.0.58f1 打开。
 3. 等首次导入结束。若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；若没有自动生成，点菜单：
    - `M5 > Setup Project (scene + build settings)`
    - 或 `M5 > Open Boot Scene`
-4. 打开 `M5_Boot`，按 Play，出现启动菜单后按 `1` / `2` / `3` 或点击关卡按钮。
+4. 打开 `M5_Boot`，按 Play，出现 `SHANGHAI NOIR` 主菜单后：`↑/↓` 选择 + `Enter` 确认，或直接按 `1` / `2` / `3`，也可用鼠标点按钮。
 
 `M5Bootstrap` 提供兜底：任意场景按 Play 时，如果场景里没有 `GameRoot`，会自动创建一个再运行。
 
@@ -378,13 +522,16 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.2 一键验证（不打开 Unity）
 
-M5 的编译/逻辑校验使用 .NET 8 + Unity API 桩，桩和测试工程不包含在交付工程内，因此不会污染 Unity 导入。覆盖：
+M9 的交付校验全部是仓库内的 Python 脚本，不依赖 Unity，也不改工程：
 
-- 三个输入宏分支（`ENABLE_INPUT_SYSTEM` / `ENABLE_LEGACY_INPUT_MANAGER` / 无宏）全部 0 error / 0 warning（含 Editor 脚本）；
-- **125 条无头断言**：三关的关卡构建、四档可破坏物、布局不重叠、波次表、重装枪手、三阶段 Boss、核心弱点倍率、掉落拾取、双人救援、检查点、存档与战役流转；
-- 三关波次探针：逐关推进玩家、清波次、触发闸门、生成 Boss，并检查每个波次生成点没有落在实体几何内；
-- 第三关全流程探针：20 波 → 关门 → Boss 生成（2 名重装守卫）→ 62 % / 30 % 两次阶段切换与召唤 → 核心开启窗口 → Boss 死亡 → 开门；
-- 战役探针：菜单 → 第一关 → 结算 → 第二关 → 结算 → 第三关 → 结算 → 字幕 → 菜单，逐段校验解锁与最快时间。
+```bash
+python3 Tools/verify_art_spec.py    # 角色 / 特效 / 武器 / 背景 / 掩体 / UI：346 个文件
+python3 Tools/verify_ui_layout.py   # HUD 安全区、重叠、闷键区、9 u 字号下限
+python3 Tools/verify_cs.py          # C# 括号、#if、Type.Member 引用、UI 字面量
+python3 Tools/gen_ui_art.py         # 重出 28 张 UI PNG 与预览（可选）
+```
+
+历史说明：M1-M5 曾用 .NET 8 + Unity API 桩做无头断言（125 条）与三关波次探针，桩和测试工程不在交付包内；本批没有改动玩法代码，因此沿用其结果，新增的是 UI 侧的三套检查。
 
 ---
 

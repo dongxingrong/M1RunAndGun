@@ -53,7 +53,10 @@ namespace M0.Game
         GameState state = GameState.Menu;
         float resultsDelay;
         float creditsT;
+        float introT;
         bool campaignClear;
+        int menuPage;
+        int menuIndex;
 
         public List<SimPlayer> Players { get { return players; } }
         public SimWorld World { get { return world; } }
@@ -65,6 +68,23 @@ namespace M0.Game
         public float CreditsTime { get { return creditsT; } }
         public bool CampaignClear { get { return campaignClear; } }
         public bool HasSecondPlayer { get { return players.Count > 1; } }
+        public int MenuPage { get { return menuPage; } }
+        public int MenuIndex { get { return menuIndex; } }
+        public float StageIntroT { get { return introT; } }
+
+        /// <summary>Highest stage the player may resume from; the boot menu labels CONTINUE with it.</summary>
+        public int ContinueLevel
+        {
+            get
+            {
+                if (ProgressStore.StageThreeUnlocked)
+                {
+                    return 3;
+                }
+
+                return ProgressStore.StageTwoUnlocked ? 2 : 1;
+            }
+        }
 
         void Awake()
         {
@@ -112,6 +132,7 @@ namespace M0.Game
             hud = gameObject.AddComponent<Hud>();
             hud.Root = this;
             pauseMenu = gameObject.AddComponent<PauseMenu>();
+            pauseMenu.Root = this;
 
             Debug.Log("[M5] Build ready. Art quality: " + ArtLibrary.Quality
                       + "  frames loaded: " + ArtLibrary.LoadedFrames
@@ -129,8 +150,11 @@ namespace M0.Game
             campaignClear = false;
             creditsT = 0f;
             resultsDelay = 0f;
+            introT = 0f;
             accumulator = 0f;
             alpha = 0f;
+            menuPage = 0;
+            menuIndex = 0;
             state = GameState.Menu;
             if (pauseMenu != null)
             {
@@ -252,6 +276,8 @@ namespace M0.Game
             resultsDelay = 0f;
             campaignClear = false;
             creditsT = 0f;
+            introT = 2.4f;
+            menuPage = 0;
             accumulator = 0f;
             alpha = 0f;
             tickCount = 0;
@@ -462,6 +488,25 @@ namespace M0.Game
                     return;
                 }
 
+                if (resultsDelay <= 0f && InputRouter.BackKeyPressed())
+                {
+                    EnterMenu();
+                    return;
+                }
+
+                RenderWorld(true);
+                return;
+            }
+
+            if (introT > 0f)
+            {
+                // Mission card: the fixed step is frozen, the card is skippable on any confirm.
+                introT = Mathf.Max(0f, introT - Time.unscaledDeltaTime);
+                if (InputRouter.ConfirmKeyPressed() || InputRouter.BackKeyPressed())
+                {
+                    introT = 0f;
+                }
+
                 RenderWorld(true);
                 return;
             }
@@ -503,10 +548,107 @@ namespace M0.Game
                 return;
             }
 
+            int axis = InputRouter.MenuAxisPressed();
+            if (axis != 0)
+            {
+                MenuMove(axis);
+            }
+
+            if (InputRouter.BackKeyPressed())
+            {
+                MenuBack();
+                return;
+            }
+
             if (InputRouter.ConfirmKeyPressed())
             {
-                StartLevel(1);
+                MenuConfirm();
             }
+        }
+
+        // ---- boot menu ------------------------------------------------------
+
+        public void MenuMove(int delta)
+        {
+            int count = menuPage == 0 ? 4 : 3;
+            menuIndex = (menuIndex + delta + count) % count;
+        }
+
+        public void MenuSelect(int index)
+        {
+            menuIndex = Mathf.Clamp(index, 0, menuPage == 0 ? 3 : 2);
+            MenuConfirm();
+        }
+
+        public void MenuConfirm()
+        {
+            if (menuPage == 1)
+            {
+                int level = menuIndex + 1;
+                if (ProgressStore.IsUnlocked(level))
+                {
+                    StartLevel(level);
+                }
+
+                return;
+            }
+
+            switch (menuIndex)
+            {
+                case 1:
+                    StartLevel(ContinueLevel);
+                    break;
+                case 2:
+                    menuPage = 1;
+                    menuIndex = Mathf.Clamp(ContinueLevel - 1, 0, 2);
+                    break;
+                case 3:
+                    MenuQuit();
+                    break;
+                default:
+                    StartLevel(1);
+                    break;
+            }
+        }
+
+        public void MenuSelectStage(int level)
+        {
+            if (!ProgressStore.IsUnlocked(level))
+            {
+                return;
+            }
+
+            StartLevel(level);
+        }
+
+        public void MenuBack()
+        {
+            if (menuPage == 1)
+            {
+                menuPage = 0;
+                menuIndex = 2;
+            }
+        }
+
+        public void MenuQuit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        public void RestartStage()
+        {
+            int level = levelIndex;
+            if (pauseMenu != null)
+            {
+                pauseMenu.SetPaused(false);
+            }
+
+            state = GameState.Menu;
+            StartLevel(level);
         }
 
         void StepSimulation()

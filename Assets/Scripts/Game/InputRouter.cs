@@ -375,6 +375,66 @@ namespace M0.Game
 
             return kb.digit3Key.wasPressedThisFrame ? 3 : 0;
         }
+
+        /// <summary>Boot menu / stage select: -1 up, +1 down, 0 nothing. Reads keys and d-pads.</summary>
+        public static int MenuAxisPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.upArrowKey.wasPressedThisFrame || kb.wKey.wasPressedThisFrame)
+                {
+                    return -1;
+                }
+
+                if (kb.downArrowKey.wasPressedThisFrame || kb.sKey.wasPressedThisFrame)
+                {
+                    return 1;
+                }
+            }
+
+            for (int i = 0; i < Gamepad.all.Count; i++)
+            {
+                Gamepad pad = Gamepad.all[i];
+                if (pad == null || !pad.added)
+                {
+                    continue;
+                }
+
+                if (pad.dpad.up.wasPressedThisFrame || pad.leftStick.up.wasPressedThisFrame)
+                {
+                    return -1;
+                }
+
+                if (pad.dpad.down.wasPressedThisFrame || pad.leftStick.down.wasPressedThisFrame)
+                {
+                    return 1;
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>Back one menu level / leave the clear report.</summary>
+        public static bool BackKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && (kb.escapeKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame))
+            {
+                return true;
+            }
+
+            for (int i = 0; i < Gamepad.all.Count; i++)
+            {
+                Gamepad pad = Gamepad.all[i];
+                if (pad != null && pad.added && pad.buttonEast.wasPressedThisFrame)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 #elif ENABLE_LEGACY_INPUT_MANAGER
         Vector2 LegacyMouseAim(Vector2 playerPos)
         {
@@ -567,6 +627,30 @@ namespace M0.Game
 
             return Input.GetKeyDown(KeyCode.Alpha3) ? 3 : 0;
         }
+
+        public static int MenuAxisPressed()
+        {
+            if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)
+                || Input.GetKeyDown(KeyCode.JoystickButton4))
+            {
+                return -1;
+            }
+
+            if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)
+                || Input.GetKeyDown(KeyCode.JoystickButton5))
+            {
+                return 1;
+            }
+
+            return 0;
+        }
+
+        public static bool BackKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.Escape)
+                   || Input.GetKeyDown(KeyCode.Backspace)
+                   || Input.GetKeyDown(KeyCode.JoystickButton1);
+        }
 #else
         public static int GamepadCount
         {
@@ -611,6 +695,16 @@ namespace M0.Game
         public static int LevelSelectKeyPressed()
         {
             return 0;
+        }
+
+        public static int MenuAxisPressed()
+        {
+            return 0;
+        }
+
+        public static bool BackKeyPressed()
+        {
+            return false;
         }
 #endif
     }

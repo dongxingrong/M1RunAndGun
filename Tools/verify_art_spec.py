@@ -424,6 +424,115 @@ def check_cover(path, w_exp, h_exp):
     return problems
 
 
+# M9: mirrors Tools/gen_ui_art.py and Art/UI runtime skin.
+UI_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "UI")
+UI_CANVAS = {
+    "ui_panel_paper": (96, 96), "ui_panel_ink": (96, 96),
+    "ui_btn_idle": (96, 48), "ui_btn_hover": (96, 48), "ui_btn_active": (96, 48),
+    "ui_btn_locked": (96, 48), "ui_slot_frame": (48, 24), "ui_slot_active": (48, 24),
+    "ui_bar_frame": (64, 16), "ui_bar_fill_hp": (32, 12), "ui_bar_fill_gold": (32, 12),
+    "ui_bar_fill_jade": (32, 12), "ui_boss_frame": (160, 40), "ui_stamp_frame": (128, 48),
+    "ui_icon_hp": (32, 32), "ui_icon_ammo": (32, 32), "ui_icon_weapon": (32, 32),
+    "ui_icon_molotov": (32, 32), "ui_icon_boss": (32, 32), "ui_icon_clock": (32, 32),
+    "ui_icon_lock": (32, 32), "ui_icon_check": (32, 32), "ui_icon_pause": (32, 32),
+    "ui_icon_star": (32, 32), "ui_icon_wave": (32, 32), "ui_logo_title": (512, 160),
+    "ui_menu_daycard": (640, 360), "ui_menu_photo": (192, 128),
+}
+UI_BORDER = {
+    "ui_panel_paper": 20, "ui_panel_ink": 20, "ui_btn_idle": 12, "ui_btn_hover": 12,
+    "ui_btn_active": 12, "ui_btn_locked": 12, "ui_slot_frame": 8, "ui_slot_active": 8,
+    "ui_bar_frame": 8, "ui_boss_frame": 20, "ui_stamp_frame": 12,
+}
+UI_FULL_BLEED = ("ui_menu_daycard", "ui_menu_photo", "ui_bar_fill_hp",
+                 "ui_bar_fill_gold", "ui_bar_fill_jade")
+
+
+def check_ui(path, name):
+    """One UI skin asset: canvas, hard alpha, palette only, 9-slice and coverage rules."""
+    problems = []
+    w, h, px = read_png(path)
+    w_exp, h_exp = UI_CANVAS[name]
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems
+
+    colours = set()
+    opaque = 0
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            a = px[i + 3]
+            if a == 0:
+                continue
+            if a != 255:
+                problems.append("semi transparent pixel at %d,%d" % (x, y))
+                return problems
+            opaque += 1
+            c = (px[i], px[i + 1], px[i + 2])
+            colours.add(c)
+            if c not in PALETTE_NAMES:
+                problems.append("off-palette pixel %s at %d,%d" % (c, x, y))
+                return problems
+
+    if name in UI_FULL_BLEED:
+        if opaque != w * h:
+            problems.append("%d transparent pixels (must be full bleed)" % (w * h - opaque))
+        need = 3 if name.startswith("ui_bar_fill") else 5
+        if len(colours) < need:
+            problems.append("only %d colours (needs >= %d)" % (len(colours), need))
+        return problems
+
+    # 9-slice panels and buttons: opaque, closed ink ring, decorated corners
+    if name in UI_BORDER:
+        open_centre = name == "ui_stamp_frame"
+        if not open_centre and opaque != w * h:
+            problems.append("%d transparent pixels in a 9-slice plate" % (w * h - opaque))
+        ring = 0
+        for x in range(w):
+            for y in (0, h - 1):
+                i = (y * w + x) * 4
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    ring += 1
+        for y in range(h):
+            for x in (0, w - 1):
+                i = (y * w + x) * 4
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    ring += 1
+        if ring:
+            problems.append("%d border-ring pixels are not ink" % ring)
+        b = UI_BORDER[name]
+        if b * 2 > min(w, h):
+            problems.append("border %d does not fit the %dx%d canvas" % (b, w, h))
+        if name == "ui_stamp_frame":
+            # open centre so runtime text can sit inside the stamp
+            for (x, y) in ((w // 2, h // 2), (w // 2 - 8, h // 2), (w // 2 + 8, h // 2)):
+                i = (y * w + x) * 4
+                if px[i + 3]:
+                    problems.append("stamp centre %d,%d is not transparent" % (x, y))
+                    break
+        return problems
+
+    # icons and the logo: transparent field, content inside a 2 px margin, ink contour present
+    ink = sum(1 for y in range(h) for x in range(w)
+              if px[(y * w + x) * 4 + 3]
+              and (px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]) == INK)
+    if opaque == 0:
+        problems.append("empty asset")
+        return problems
+    if ink < 8:
+        problems.append("no ink contour (%d ink pixels)" % ink)
+    xs = [x for y in range(h) for x in range(w) if px[(y * w + x) * 4 + 3]]
+    ys = [y for y in range(h) for x in range(w) if px[(y * w + x) * 4 + 3]]
+    if min(xs) < 1 or min(ys) < 1 or max(xs) > w - 2 or max(ys) > h - 2:
+        problems.append("content touches the canvas edge (%d..%d, %d..%d)"
+                        % (min(xs), max(xs), min(ys), max(ys)))
+    if name == "ui_logo_title" and len(colours) < 3:
+        problems.append("logo needs paper + ink + accent, got %d colours" % len(colours))
+    if name.startswith("ui_icon_") and opaque < 60:
+        problems.append("icon too sparse (%d opaque pixels)" % opaque)
+    return problems
+
+
 def main(argv):
     strict = "--strict" in argv
     failures = 0
@@ -636,6 +745,23 @@ def main(argv):
             print("%-24s FAIL manifest has %d cells" % (kind, len(cells)))
         else:
             print("%-24s ok 512x512, 4 cells" % kind)
+
+    print("")
+    print("== UI skin and brand art (M9) ==")
+    ui_count = 0
+    for name in sorted(UI_CANVAS):
+        path = os.path.join(UI_DIR, name + ".png")
+        if not os.path.exists(path):
+            failures += 1
+            print("%-22s MISSING" % name)
+            continue
+        checked += 1
+        ui_count += 1
+        problems = check_ui(path, name)
+        if problems:
+            failures += 1
+            print("%-22s FAIL %s" % (name, "; ".join(problems)))
+    print("%d UI assets ok (expected %d)" % (ui_count, len(UI_CANVAS)))
 
     print("")
     print("%d files checked, %d problem(s)" % (checked, failures))

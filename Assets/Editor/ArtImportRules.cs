@@ -53,6 +53,12 @@ namespace M0.EditorTools
         static Vector2 PivotFor(string path)
         {
             string file = System.IO.Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            if (file.StartsWith("ui_", System.StringComparison.Ordinal))
+            {
+                // M9 skin is drawn by IMGUI; centred pivot keeps the sprite asset usable too
+                return new Vector2(0.5f, 0.5f);
+            }
+
             if (file.StartsWith("env_", System.StringComparison.Ordinal)
                 || file.StartsWith("cover_", System.StringComparison.Ordinal))
             {
