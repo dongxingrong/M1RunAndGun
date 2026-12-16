@@ -37,6 +37,7 @@ namespace M0.Game
         Sprite star;
         Sprite[] muzzleFrames;
         float muzzleU = 1f;
+        float starU = 1f;
         readonly System.Random rng = new System.Random(9001);
 
         void EnsurePools()
@@ -54,7 +55,8 @@ namespace M0.Game
                 ArtLibrary.Vfx("vfx_muzzle_01"),
                 ArtLibrary.Vfx("vfx_muzzle_02")
             };
-            muzzleU = muzzleFrames[0] != null ? ArtLibrary.VfxMuzzleU : 1f;
+            muzzleU = ArtLibrary.VfxUnit(muzzleFrames[0]);
+            starU = star != null && star.bounds.size.x > 0.01f ? star.bounds.size.x : 1f;
             particles = new Particle[MaxParticles];
             views = new SpriteRenderer[MaxParticles];
             for (int i = 0; i < MaxParticles; i++)
@@ -363,7 +365,10 @@ namespace M0.Game
                 sr.transform.position = new Vector3(p.Pos.x, p.Pos.y, 0f);
                 sr.transform.rotation = Quaternion.Euler(0f, 0f, p.Rot);
                 float size = p.Size * (p.Sprite == 2 ? 1f + t * 0.8f : 1f);
-                float scale = painted ? size / muzzleU : size;
+                // Painted cells span muzzleU units, the procedural star spans starU (8 u). Dividing
+                // by the sprite that is actually on screen keeps both paths the same world size;
+                // the old code scaled the 8 u star by the raw design size and drew it 8x too big.
+                float scale = size / (painted ? muzzleU : starU);
                 sr.transform.localScale = new Vector3(scale, scale, 1f);
                 Color c = p.Color;
                 c.a *= 1f - t;

@@ -47,9 +47,12 @@ namespace M0.Game
             splat = finalSplat != null ? finalSplat : ArtDraw.Splat();
             pool = finalPool != null ? finalPool : ArtDraw.Pool();
             flash = finalFlash != null ? finalFlash : disc;
-            splatU = finalSplat != null ? ArtLibrary.VfxSplatU : 8f;
-            poolU = finalPool != null ? ArtLibrary.VfxPoolU : 12f;
-            flashU = finalFlash != null ? ArtLibrary.VfxFlashU : 1f;
+            // Normalise against the sprite that is actually on screen: painted cells are 32 u,
+            // the procedural splat is 8 u and the disc is 1 u (M12 hotfix, was a fixed constant
+            // that drew the painted blood flash 1.9x too large).
+            splatU = splat.bounds.size.x > 0.01f ? splat.bounds.size.x : 8f;
+            poolU = pool.bounds.size.x > 0.01f ? pool.bounds.size.x : 12f;
+            flashU = flash.bounds.size.x > 0.01f ? flash.bounds.size.x : 1f;
 
             inkDrops = new SpriteRenderer[MaxDrops];
             bloodDrops = new SpriteRenderer[MaxDrops];
