@@ -17,7 +17,7 @@ namespace M0.EditorTools
     {
         const string BootScene = "Assets/Scenes/M5_Boot.unity";
         const string OutputDir = "Builds/Windows";
-        const string OutputExe = "M10RunAndGun.exe";
+        const string OutputExe = "M12RunAndGun.exe";
 
         [MenuItem("M10/Build Windows x64")]
         public static void BuildWindows()
@@ -100,6 +100,18 @@ namespace M0.EditorTools
                            + PlayerSettings.defaultScreenHeight + "   " + PlayerSettings.fullScreenMode);
             log.AppendLine("  colour space       : " + PlayerSettings.colorSpace);
 
+            if (PlayerSettings.defaultScreenWidth != 1280 || PlayerSettings.defaultScreenHeight != 720)
+            {
+                problems++;
+                log.AppendLine("  PROBLEM: the default window should be 1280 x 720.");
+            }
+
+            if (!PlayerSettings.runInBackground)
+            {
+                problems++;
+                log.AppendLine("  PROBLEM: runInBackground is off, the window stops when it loses focus.");
+            }
+
             if (PlayerSettings.colorSpace != ColorSpace.Linear)
             {
                 problems++;
@@ -136,8 +148,8 @@ namespace M0.EditorTools
         static void ApplyPlayerSettings()
         {
             PlayerSettings.companyName = "cj";
-            PlayerSettings.productName = "M10 Run And Gun";
-            PlayerSettings.bundleVersion = "1.0.0";
+            PlayerSettings.productName = "M12 Run And Gun";
+            PlayerSettings.bundleVersion = "1.2.0";
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;

@@ -300,7 +300,9 @@ namespace M0.Art
             }
 
             Rect bar = new Rect(inner.x, inner.y, inner.width * clamped, inner.height);
-            string name = "ui_bar_fill_" + fill;
+            string name = fill == "gold"
+                ? "ui_bar_fill_gold"
+                : (fill == "jade" ? "ui_bar_fill_jade" : "ui_bar_fill_hp");
             if (Has(name))
             {
                 Stretch(bar, name, Color.white);

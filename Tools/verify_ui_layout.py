@@ -35,6 +35,8 @@ HUD = [
     ("boss_bar", 150, 248, 296, 38, False),
     ("victory", 150, 240, 296, 52, False),
     ("help_strip", 12, 296, 320, 52, False),
+    # M12 F1 performance overlay, sits between the P2 panel and the checkpoint plate
+    ("perf_panel", 12, 150, 190, 76, False),
 ]
 
 EXCLUSIVE = {

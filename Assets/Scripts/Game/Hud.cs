@@ -33,11 +33,129 @@ namespace M0.Game
         float s = -1f;
         bool fontOn;
 
-        static readonly string[] StageCards =
+        // ---- frame caches (M12 GC audit) -------------------------------------
+        // IMGUI redraws every frame, so any string built inside OnGUI is garbage at 60 Hz. Every
+        // numeric readout below is rebuilt only when its integer inputs change, which takes the
+        // gameplay HUD off the per-frame allocation path (verify with the F1 panel).
+
+        readonly GUIContent probe = new GUIContent();
+        readonly CachedPair[] hpText = { new CachedPair("/", " HP"), new CachedPair("/", " HP") };
+        readonly CachedPair[] ammoText = { new CachedPair("/", ""), new CachedPair("/", "") };
+        readonly CachedInt[] molotovText = { new CachedInt("x", ""), new CachedInt("x", "") };
+        readonly CachedInt[] downText = { new CachedInt("P1 DOWN   ", "s"), new CachedInt("P2 DOWN   ", "s") };
+        readonly CachedInt[] reviveText = { new CachedInt("REVIVING  ", "%"), new CachedInt("REVIVING  ", "%") };
+        readonly CachedInt skipText = new CachedInt("ENTER / SPACE TO SKIP   ", "");
+        readonly string[] infoLines = new string[3];
+        readonly string[] menuLabels =
         {
-            "CLEAR THREE WAVES   -   BREAK THE BUTCHER",
-            "PUSH THE DOCKS   -   DROP THE DOCKMASTER",
-            "CLIMB TO No.76   -   END THE OVERSEER"
+            "START   STAGE 1",
+            "CONTINUE   STAGE 1",
+            "STAGE SELECT",
+            "SETTINGS",
+            "QUIT"
+        };
+
+        int infoIndex = -1;
+        int infoContinue = -1;
+        int infoProgress = -1;
+        int menuContinue = -1;
+        string stageLine = "";
+        string stageRef = "";
+        string zoneRef = "";
+        int waveCache = -1;
+        int waveTotalCache = -1;
+        int waveSecondsCache = -1;
+        string waveLine = "";
+        int bossPhaseCache = -1;
+        int bossHintCache = -1;
+        string bossLine = "";
+        int victorySeconds = -1;
+        int victoryKills = -1;
+        string victoryLine = "";
+        string bossNameRef = "";
+        string bossDownLine = "";
+        int killsCache = -1;
+        string killsText = "";
+        int accuracyCache = -1;
+        string accuracyText = "";
+        int coopCache = -1;
+        string coopText = "";
+        int clockSeconds = -1;
+        string clockText = "";
+        readonly int[] bestSeconds = { -1, -1, -1, -1 };
+        readonly string[] bestText = { "", "", "", "" };
+        int stageSignature = -1;
+        readonly string[] stageStatus = new string[3];
+        readonly string[] stageTitle = new string[3];
+
+        // ---- F1 performance overlay ------------------------------------------
+
+        float frameMs = 16.6f;
+        float frameMsWorst;
+        float fpsSmooth = 60f;
+        int gen0Last = -1;
+        int gen1Last = -1;
+        int gen2Last = -1;
+        float gcWindow;
+        int gcPerSecond;
+        int gcGen1PerSecond;
+        int gcGen2PerSecond;
+        long heapLast;
+        float allocKb;
+        float heapMb;
+        int perfKey = int.MinValue;
+        string perfFrame = "FRAME 16.6 MS   60 FPS";
+        string perfGc = "GC 0/S   HEAP 0.0 MB";
+        string perfAlloc = "ALLOC 0.0 KB/F";
+        string perfCount = "ENT 0  BUL 0";
+        string perfAux = "PROP 0  TICK 0";
+
+        /// <summary>Pre-split mission card lines; the M11 layout wraps at the "   -   " marker.</summary>
+        static readonly string[][] StageCardLines =
+        {
+            new[] { "CLEAR THREE WAVES", "BREAK THE BUTCHER" },
+            new[] { "PUSH THE DOCKS", "DROP THE DOCKMASTER" },
+            new[] { "CLIMB TO No.76", "END THE OVERSEER" }
+        };
+
+        static readonly string[] MenuTitles = { "START", "CONTINUE", "STAGE SELECT", "SETTINGS", "QUIT" };
+
+        static readonly string[] SlotNames = { "1", "2", "3" };
+
+        static readonly string[] CreditLines =
+        {
+            "CAST",
+            "P1 / P2   THE RUNNERS",
+            "THE BUTCHER   STAGE 1",
+            "THE DOCKMASTER   STAGE 2",
+            "THE OVERSEER   STAGE 3",
+            "",
+            "STAGES",
+            "ALLEY / STREET / BAR / PLAZA",
+            "DOCKS / WAREHOUSE / LOADING",
+            "PARAMOUNT / BACKSTAGE / No.76",
+            "",
+            "ART",
+            "GGC-ART v1.0   PAPER AND INK",
+            "M11 MONTH-CARD PLATES",
+            "TYPE   GGC PRESS",
+            "",
+            "SOUND",
+            "RUNTIME SYNTHESIS   NO SAMPLES",
+            "FOUR LOOPS   M10",
+            "",
+            "M1 - M12   ONE BAD NIGHT IN SHANGHAI",
+            "ALL STAGES UNLOCKED",
+            "BEST TIMES SAVED"
+        };
+
+        static readonly bool[] CreditHeader =
+        {
+            true, false, false, false, false, false,
+            true, false, false, false, false,
+            true, false, false, false, false,
+            true, false, false, false,
+            false, false, false
         };
 
         static readonly string[] StageZones =
@@ -46,6 +164,58 @@ namespace M0.Game
             "DOCKS / WAREHOUSE / LOADING",
             "PARAMOUNT / BACKSTAGE / No.76"
         };
+
+        /// <summary>
+        /// F1 acceptance overlay sampling. Frame time is an exponential average with a one second
+        /// worst case, GC is the Gen0/Gen1/Gen2 collection delta per second plus the managed heap
+        /// and the per-frame allocation rate, so a GC spike shows up as a visible number instead of
+        /// a theory. Counts come straight from the simulation lists.
+        /// </summary>
+        void Update()
+        {
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f)
+            {
+                return;
+            }
+
+            float ms = dt * 1000f;
+            frameMs += (ms - frameMs) * 0.1f;
+            fpsSmooth += (1f / dt - fpsSmooth) * 0.1f;
+            frameMsWorst = Mathf.Max(frameMsWorst, ms);
+
+            long heap = System.GC.GetTotalMemory(false);
+            if (heapLast > 0 && heap >= heapLast)
+            {
+                allocKb += ((heap - heapLast) / 1024f - allocKb) * 0.1f;
+            }
+
+            heapLast = heap;
+            heapMb = heap / (1024f * 1024f);
+
+            gcWindow += dt;
+            if (gcWindow >= 1f)
+            {
+                int gen0 = System.GC.CollectionCount(0);
+                int gen1 = System.GC.CollectionCount(1);
+                int gen2 = System.GC.CollectionCount(2);
+                if (gen0Last < 0)
+                {
+                    gen0Last = gen0;
+                    gen1Last = gen1;
+                    gen2Last = gen2;
+                }
+
+                gcPerSecond = gen0 - gen0Last;
+                gcGen1PerSecond = gen1 - gen1Last;
+                gcGen2PerSecond = gen2 - gen2Last;
+                gen0Last = gen0;
+                gen1Last = gen1;
+                gen2Last = gen2;
+                gcWindow = 0f;
+                frameMsWorst = ms;
+            }
+        }
 
         void OnGUI()
         {
@@ -116,6 +286,7 @@ namespace M0.Game
             if (ShowHelp)
             {
                 DrawHelp();
+                DrawPerf();
             }
             else
             {
@@ -203,7 +374,8 @@ namespace M0.Game
 
         void LabelRight(Rect rect, string text, GUIStyle style)
         {
-            float width = style.CalcSize(new GUIContent(text)).x;
+            probe.text = text;
+            float width = style.CalcSize(probe).x;
             GUI.Label(new Rect(rect.xMax - width, rect.y, width, rect.height), text, style);
         }
 
@@ -215,18 +387,39 @@ namespace M0.Game
             style.alignment = previous;
         }
 
-        static string Clock(float seconds)
+        /// <summary>Formats m:ss without touching the per-frame allocation path; callers cache.</summary>
+        static string FormatClock(int total)
         {
-            int total = Mathf.FloorToInt(seconds);
             int minutes = total / 60;
             int rest = total % 60;
             return minutes + ":" + (rest < 10 ? "0" : "") + rest;
         }
 
-        static string Best(int level)
+        string Clock(float seconds)
         {
-            float time = ProgressStore.BestTime(level);
-            return time > 0f ? Clock(time) : "--:--";
+            int total = Mathf.FloorToInt(seconds);
+            if (total != clockSeconds)
+            {
+                clockSeconds = total;
+                clockText = FormatClock(total);
+            }
+
+            return clockText;
+        }
+
+        /// <summary>Best time per stage; the string is rebuilt only when the stored time changes.</summary>
+        string Best(int level)
+        {
+            int slot = Mathf.Clamp(level, 1, 3);
+            float time = ProgressStore.BestTime(slot);
+            int seconds = time > 0f ? Mathf.FloorToInt(time) : -1;
+            if (bestSeconds[slot] != seconds || bestText[slot].Length == 0)
+            {
+                bestSeconds[slot] = seconds;
+                bestText[slot] = seconds >= 0 ? FormatClock(seconds) : "--:--";
+            }
+
+            return bestText[slot];
         }
 
         // ---- in-game HUD -----------------------------------------------------
@@ -254,7 +447,7 @@ namespace M0.Game
                 WeaponDef def = p.CurrentWeapon;
                 GUI.Label(U(Safe + 52f, top + 7f, 96f, 16f, s), def.Name, body);
                 LabelRight(U(Safe, top + 6f, 232f, 18f, s),
-                    Mathf.RoundToInt(p.Hp) + "/" + Mathf.RoundToInt(p.MaxHp) + " HP", body);
+                    hpText[i].Get(Mathf.RoundToInt(p.Hp), Mathf.RoundToInt(p.MaxHp)), body);
 
                 UiSkin.Bar(U(Safe + 8f, top + 26f, 228f, 11f, s), p.Hp / Mathf.Max(1f, p.MaxHp),
                     i == 0 ? "hp" : "gold", s);
@@ -263,7 +456,7 @@ namespace M0.Game
                 {
                     Rect chip = U(Safe + 8f + k * 43f, top + 42f, 40f, 16f, s);
                     UiSkin.Slot(chip, k == p.SlotIndex, s);
-                    GUI.Label(chip, (k + 1).ToString(), center);
+                    GUI.Label(chip, SlotNames[k], center);
                 }
 
                 if (p.ReloadT > 0f)
@@ -272,8 +465,7 @@ namespace M0.Game
                 }
                 else
                 {
-                    LabelCenter(U(Safe + 150f, top + 43f, 84f, 15f, s),
-                        p.Mag + "/" + p.Reserve, body);
+                    LabelCenter(U(Safe + 150f, top + 43f, 84f, 15f, s), ammoText[i].Get(p.Mag, p.Reserve), body);
                 }
 
                 Rect bottle = U(Safe + 196f, top + 43f, 12f, 12f, s);
@@ -282,7 +474,7 @@ namespace M0.Game
                     Fill(bottle, ArtSpec.Jade);
                 }
 
-                GUI.Label(U(Safe + 210f, top + 42f, 30f, 16f, s), "x" + p.Molotovs, small);
+                GUI.Label(U(Safe + 210f, top + 42f, 30f, 16f, s), molotovText[i].Get(p.Molotovs), small);
 
                 if (p.Downed)
                 {
@@ -308,11 +500,37 @@ namespace M0.Game
             string stage = world != null ? world.LevelLabel : "STAGE 1";
             int wave = world != null ? world.WaveNumber : 0;
             int total = world != null ? world.WaveTotal : 0;
-            float time = world != null ? world.RunTime : 0f;
+            int seconds = world != null ? Mathf.FloorToInt(world.RunTime) : 0;
 
-            GUI.Label(U(392f, 16f, 228f, 18f, s), stage + "   " + zone, heading);
-            GUI.Label(U(392f, 34f, 228f, 16f, s),
-                "WAVE " + wave + "/" + total + "      TIME " + Clock(time), small);
+            if (!ReferenceEquals(stage, stageRef) || !ReferenceEquals(zone, zoneRef))
+            {
+                stageRef = stage;
+                zoneRef = zone;
+                stageLine = BuildStageLine(stage, zone);
+            }
+
+            if (wave != waveCache || total != waveTotalCache || seconds != waveSecondsCache)
+            {
+                waveCache = wave;
+                waveTotalCache = total;
+                waveSecondsCache = seconds;
+                waveLine = BuildWaveLine(wave, total, seconds);
+            }
+
+            GUI.Label(U(392f, 16f, 228f, 18f, s), stageLine, heading);
+            GUI.Label(U(392f, 34f, 228f, 16f, s), waveLine, small);
+        }
+
+        /// <summary>Wave / clock line, only called when one of the three ints changed.</summary>
+        static string BuildWaveLine(int wave, int total, int seconds)
+        {
+            return "WAVE " + wave + "/" + total + "      TIME " + FormatClock(seconds);
+        }
+
+        /// <summary>Stage / zone header, only rebuilt when the stage or the zone changed.</summary>
+        static string BuildStageLine(string stage, string zone)
+        {
+            return stage + "   " + zone;
         }
 
         void DrawBossBar()
@@ -337,37 +555,39 @@ namespace M0.Game
                 ? 0f
                 : Mathf.Clamp01(world.Boss.Hp / world.Boss.MaxHp);
 
-            string phase;
-            if (world.BossDefeated)
+            int phase = world.BossDefeated ? 0 : (world.Boss != null && world.Boss.Phase >= 2 ? world.Boss.Phase : 1);
+            int hint = world.Boss == null
+                ? 0
+                : (world.Boss.IsOverseer ? (world.Boss.CoreOpen ? 1 : 2) : 3);
+
+            if (phase != bossPhaseCache || hint != bossHintCache)
             {
-                phase = "DOWN";
-            }
-            else if (world.Boss != null && world.Boss.Phase >= 2)
-            {
-                phase = "PHASE " + world.Boss.Phase;
-            }
-            else
-            {
-                phase = "PHASE 1";
+                bossPhaseCache = phase;
+                bossHintCache = hint;
+                string head = phase == 0 ? "DOWN" : (phase >= 2 ? "PHASE " + phase : "PHASE 1");
+                bossLine = head + PhaseHint(hint);
             }
 
             GUI.Label(U(162f, 251f, 200f, 16f, s), world.BossName, body);
-            LabelRight(U(150f, 251f, 274f, 16f, s), phase + PhaseHint(world), small);
+            LabelRight(U(150f, 251f, 274f, 16f, s), bossLine, small);
 
             UiSkin.Bar(U(162f, 269f, 272f, 11f, s), ratio, "hp", s);
         }
 
         /// <summary>Stage 3 reads its own weak spot; stages 1 and 2 keep the back multiplier hint.</summary>
-        static string PhaseHint(SimWorld world)
+        static string PhaseHint(int hint)
         {
-            if (world.Boss == null)
+            switch (hint)
             {
-                return "";
+                case 1:
+                    return "   CORE OPEN";
+                case 2:
+                    return "   CORE SHUT";
+                case 3:
+                    return "   BACK x2.5";
+                default:
+                    return "";
             }
-
-            return world.Boss.IsOverseer
-                ? (world.Boss.CoreOpen ? "   CORE OPEN" : "   CORE SHUT")
-                : "   BACK x2.5";
         }
 
         /// <summary>
@@ -409,11 +629,10 @@ namespace M0.Game
 
             GUI.Label(U(44f, 136f, 240f, 14f, s), "MISSION", small);
 
-            string order = StageCards[level - 1];
-            string[] parts = order.Split(new[] { "   -   " }, System.StringSplitOptions.None);
-            for (int i = 0; i < parts.Length && i < 2; i++)
+            string[] order = StageCardLines[level - 1];
+            for (int i = 0; i < order.Length && i < 2; i++)
             {
-                GUI.Label(U(44f, 154f + i * 20f, 240f, 18f, s), parts[i], body);
+                GUI.Label(U(44f, 154f + i * 20f, 240f, 18f, s), order[i], body);
             }
 
             UiSkin.Rule(U(44f, 200f, 240f, 2f, s), s);
@@ -423,8 +642,7 @@ namespace M0.Game
             GUI.Label(U(44f, 240f, 240f, 14f, s), "No.76 / SHANGHAI 1937", small);
 
             int left = Mathf.CeilToInt(Root.StageIntroT);
-            GUI.Label(U(44f, 282f, 240f, 14f, s),
-                "ENTER / SPACE TO SKIP   " + left, small);
+            GUI.Label(U(44f, 282f, 240f, 14f, s), skipText.Get(left), small);
         }
 
         void DrawCheckpoint()
@@ -538,13 +756,12 @@ namespace M0.Game
                 Paper(panel);
 
                 GUI.Label(U(272f, top + 5f, 208f, 16f, s),
-                    (i == 0 ? "P1" : "P2") + " DOWN   " + Mathf.CeilToInt(SimConst.BleedOutTime - p.DownT) + "s",
-                    body);
+                    downText[i].Get(Mathf.CeilToInt(SimConst.BleedOutTime - p.DownT)), body);
 
                 float ratio = Mathf.Clamp01(p.ReviveProgress / SimConst.ReviveTime);
                 UiSkin.Bar(U(272f, top + 22f, 208f, 9f, s), ratio, "gold", s);
                 GUI.Label(U(272f, top + 30f, 208f, 14f, s),
-                    ratio > 0f ? "REVIVING  " + Mathf.RoundToInt(ratio * 100f) + "%" : "PARTNER: STAND CLOSE",
+                    ratio > 0f ? reviveText[i].Get(Mathf.RoundToInt(ratio * 100f)) : "PARTNER: STAND CLOSE",
                     small);
             }
 
@@ -574,10 +791,37 @@ namespace M0.Game
 
             Rect panel = U(150f, 240f, 296f, 52f, s);
             Paper(panel);
-            LabelCenter(U(160f, 244f, 276f, 22f, s), world.BossName + " DOWN", heading);
-            LabelCenter(U(160f, 264f, 276f, 16f, s),
-                "TIME " + Clock(world.RunTime) + "   KILLS " + world.Kills, small);
+
+            if (!ReferenceEquals(world.BossName, bossNameRef))
+            {
+                bossNameRef = world.BossName;
+                bossDownLine = BuildBossDownLine(world.BossName);
+            }
+
+            LabelCenter(U(160f, 244f, 276f, 22f, s), bossDownLine, heading);
+
+            int seconds = Mathf.FloorToInt(world.RunTime);
+            if (seconds != victorySeconds || world.Kills != victoryKills)
+            {
+                victorySeconds = seconds;
+                victoryKills = world.Kills;
+                victoryLine = BuildVictoryLine(seconds, victoryKills);
+            }
+
+            LabelCenter(U(160f, 264f, 276f, 16f, s), victoryLine, small);
             LabelCenter(U(160f, 278f, 276f, 14f, s), "REPORT INCOMING", small);
+        }
+
+        /// <summary>Victory line, only called when the clock second or the kill count changed.</summary>
+        static string BuildVictoryLine(int seconds, int kills)
+        {
+            return "TIME " + FormatClock(seconds) + "   KILLS " + kills;
+        }
+
+        /// <summary>Boss defeated banner, rebuilt only when the stage changes the boss name.</summary>
+        static string BuildBossDownLine(string bossName)
+        {
+            return bossName + " DOWN";
         }
 
         void DrawHelp()
@@ -586,7 +830,7 @@ namespace M0.Game
             Paper(panel);
             GUI.Label(U(Safe + 10f, 301f, 300f, 14f, s), "P1  A/D RUN  SPACE JUMP x2  SHIFT DASH  CTRL ROLL", small);
             GUI.Label(U(Safe + 10f, 315f, 300f, 14f, s), "    1/2/3 WEAPON  R RELOAD  G MOLOTOV  MOUSE FIRE", small);
-            GUI.Label(U(Safe + 10f, 329f, 300f, 14f, s), "P2  F2 JOIN  ARROWS AIM  ENTER FIRE     F1 HELP", small);
+            GUI.Label(U(Safe + 10f, 329f, 300f, 14f, s), "P2  F2 JOIN  ARROWS AIM  ENTER FIRE   F1 HELP+PERF", small);
         }
 
         void DrawFoldedHint()
@@ -594,6 +838,60 @@ namespace M0.Game
             Rect panel = U(Safe, 318f, 108f, 26f, s);
             Paper(panel);
             LabelCenter(panel, "F1  HELP", small);
+        }
+
+        /// <summary>
+        /// F1 performance panel (M12). Frame time, the one second worst case, the Gen0/1/2
+        /// collection rate, the managed heap, the per-frame allocation rate and the live entity /
+        /// bullet / prop counts. The 12..202 x 150..226 band is clear of every other HUD element
+        /// (checked by Tools/verify_ui_layout.py).
+        /// </summary>
+        void DrawPerf()
+        {
+            SimWorld world = Root.World;
+            int entities = world != null ? world.Enemies.Count : 0;
+            int bullets = world != null ? world.Bullets.Count : 0;
+            int props = world != null ? world.Props.Count : 0;
+            int tick = Root.TickCount;
+            int frameTenths = Mathf.RoundToInt(frameMs * 10f);
+            int worstTenths = Mathf.RoundToInt(frameMsWorst * 10f);
+            int fps = Mathf.RoundToInt(fpsSmooth);
+            int kbTenths = Mathf.RoundToInt(allocKb * 10f);
+            int heapTenths = Mathf.RoundToInt(heapMb * 10f);
+
+            int key = frameTenths * 31 + worstTenths;
+            key = key * 31 + fps;
+            key = key * 31 + gcPerSecond;
+            key = key * 31 + gcGen1PerSecond;
+            key = key * 31 + gcGen2PerSecond;
+            key = key * 31 + kbTenths;
+            key = key * 31 + heapTenths;
+            key = key * 31 + entities;
+            key = key * 31 + bullets;
+            key = key * 31 + props;
+            key = key * 31 + tick;
+
+            if (key != perfKey)
+            {
+                perfKey = key;
+                perfFrame = "FRAME " + (frameTenths / 10f).ToString("0.0") + " MS   " + fps + " FPS";
+                perfGc = "MAX " + (worstTenths / 10f).ToString("0.0") + "   GC "
+                         + gcPerSecond + "/" + gcGen1PerSecond + "/" + gcGen2PerSecond;
+                perfAlloc = "HEAP " + (heapTenths / 10f).ToString("0.0") + " MB   "
+                            + (kbTenths / 10f).ToString("0.0") + " KB/F";
+                perfCount = "ENT " + entities + "   BUL " + bullets;
+                perfAux = "PROP " + props + "   TICK " + tick;
+            }
+
+            Rect panel = U(12f, 150f, 190f, 76f, s);
+            Paper(panel);
+            GUI.Label(U(20f, 153f, 174f, 12f, s), "PERF   F1", small);
+            UiSkin.Rule(U(20f, 165f, 174f, 1.5f, s), s);
+            GUI.Label(U(20f, 168f, 174f, 12f, s), perfFrame, small);
+            GUI.Label(U(20f, 179f, 174f, 12f, s), perfGc, small);
+            GUI.Label(U(20f, 190f, 174f, 12f, s), perfAlloc, small);
+            GUI.Label(U(20f, 201f, 174f, 12f, s), perfCount, small);
+            GUI.Label(U(20f, 212f, 174f, 12f, s), perfAux, small);
         }
 
         // ---- boot menu -------------------------------------------------------
@@ -640,21 +938,19 @@ namespace M0.Game
 
         void DrawRootMenu()
         {
-            string[] labels =
+            int continueLevel = Root.ContinueLevel;
+            if (continueLevel != menuContinue)
             {
-                "START   STAGE 1",
-                "CONTINUE   STAGE " + Root.ContinueLevel,
-                "STAGE SELECT",
-                "SETTINGS",
-                "QUIT"
-            };
+                menuContinue = continueLevel;
+                menuLabels[1] = "CONTINUE   STAGE " + continueLevel;
+            }
 
-            for (int i = 0; i < labels.Length; i++)
+            for (int i = 0; i < menuLabels.Length; i++)
             {
                 Rect rect = U(44f, 148f + i * 34f, 300f, 30f, s);
                 bool selected = i == Root.MenuIndex;
                 GUIStyle style = selected ? buttonPrimary : button;
-                if (UiSkin.Button(rect, labels[i], style, s,
+                if (UiSkin.Button(rect, menuLabels[i], style, s,
                         selected ? UiSkin.ButtonKind.Primary : UiSkin.ButtonKind.Idle))
                 {
                     Root.MenuSelect(i);
@@ -664,42 +960,47 @@ namespace M0.Game
             Rect info = U(364f, 148f, 232f, 170f, s);
             Paper(info);
 
-            string[] titleText = { "START", "CONTINUE", "STAGE SELECT", "SETTINGS", "QUIT" };
-            string[] lines = new string[3];
-            switch (Root.MenuIndex)
+            if (infoIndex != Root.MenuIndex || infoContinue != continueLevel
+                || infoProgress != ProgressSignature())
             {
-                case 1:
-                    lines[0] = "STAGE " + Root.ContinueLevel + "   " + ZoneName(Root.ContinueLevel);
-                    lines[1] = "BEST  " + Best(Root.ContinueLevel);
-                    lines[2] = CampaignLine();
-                    break;
-                case 2:
-                    lines[0] = "THREE STAGES";
-                    lines[1] = "LOCKED STAGES SHOW BEST TIME";
-                    lines[2] = CampaignLine();
-                    break;
-                case 3:
-                    lines[0] = "MASTER / MUSIC / SFX";
-                    lines[1] = "FULLSCREEN   RESOLUTION";
-                    lines[2] = "KEY REBINDING";
-                    break;
-                case 4:
-                    lines[0] = "LEAVE THE NIGHT";
-                    lines[1] = "PROGRESS IS ALREADY SAVED";
-                    lines[2] = "";
-                    break;
-                default:
-                    lines[0] = "STAGE 1   " + ZoneName(1);
-                    lines[1] = "BEST  " + Best(1);
-                    lines[2] = "ENTER STARTS THE CAMPAIGN";
-                    break;
+                infoIndex = Root.MenuIndex;
+                infoContinue = continueLevel;
+                infoProgress = ProgressSignature();
+                switch (Root.MenuIndex)
+                {
+                    case 1:
+                        infoLines[0] = "STAGE " + continueLevel + "   " + ZoneName(continueLevel);
+                        infoLines[1] = "BEST  " + Best(continueLevel);
+                        infoLines[2] = CampaignLine();
+                        break;
+                    case 2:
+                        infoLines[0] = "THREE STAGES";
+                        infoLines[1] = "LOCKED STAGES SHOW BEST TIME";
+                        infoLines[2] = CampaignLine();
+                        break;
+                    case 3:
+                        infoLines[0] = "MASTER / MUSIC / SFX";
+                        infoLines[1] = "FULLSCREEN   RESOLUTION";
+                        infoLines[2] = "KEY REBINDING";
+                        break;
+                    case 4:
+                        infoLines[0] = "LEAVE THE NIGHT";
+                        infoLines[1] = "PROGRESS IS ALREADY SAVED";
+                        infoLines[2] = "";
+                        break;
+                    default:
+                        infoLines[0] = "STAGE 1   " + ZoneName(1);
+                        infoLines[1] = "BEST  " + Best(1);
+                        infoLines[2] = "ENTER STARTS THE CAMPAIGN";
+                        break;
+                }
             }
 
-            GUI.Label(U(376f, 156f, 208f, 20f, s), titleText[Root.MenuIndex], heading);
+            GUI.Label(U(376f, 156f, 208f, 20f, s), MenuTitles[Root.MenuIndex], heading);
             UiSkin.Rule(U(376f, 180f, 208f, 2f, s), s);
-            GUI.Label(U(376f, 186f, 208f, 16f, s), lines[0], small);
-            GUI.Label(U(376f, 202f, 208f, 16f, s), lines[1], small);
-            GUI.Label(U(376f, 218f, 208f, 16f, s), lines[2], small);
+            GUI.Label(U(376f, 186f, 208f, 16f, s), infoLines[0], small);
+            GUI.Label(U(376f, 202f, 208f, 16f, s), infoLines[1], small);
+            GUI.Label(U(376f, 218f, 208f, 16f, s), infoLines[2], small);
 
             UiSkin.Image(U(430f, 238f, 126f, 76f, s), "ui_menu_photo", Color.white);
         }
@@ -729,6 +1030,21 @@ namespace M0.Game
             return ProgressStore.StageTwoUnlocked ? "STAGE 2 OPEN" : "STAGE 2 LOCKED";
         }
 
+        /// <summary>Progress flags + three stored bests folded into one int; drives menu text caches.</summary>
+        static int ProgressSignature()
+        {
+            int signature = 0;
+            signature |= ProgressStore.StageTwoUnlocked ? 1 : 0;
+            signature |= ProgressStore.StageThreeUnlocked ? 2 : 0;
+            signature |= ProgressStore.CampaignComplete ? 4 : 0;
+            for (int level = 1; level <= 3; level++)
+            {
+                signature = signature * 31 + Mathf.FloorToInt(ProgressStore.BestTime(level) * 10f);
+            }
+
+            return signature;
+        }
+
         void DrawStageSelect()
         {
             Rect panel = U(80f, 56f, 480f, 250f, s);
@@ -736,6 +1052,21 @@ namespace M0.Game
 
             GUI.Label(U(100f, 66f, 440f, 26f, s), "STAGE SELECT", heading);
             UiSkin.Rule(U(100f, 94f, 440f, 2f, s), s);
+
+            int signature = ProgressSignature();
+            if (signature != stageSignature)
+            {
+                stageSignature = signature;
+                for (int i = 0; i < 3; i++)
+                {
+                    int level = i + 1;
+                    bool unlocked = ProgressStore.IsUnlocked(level);
+                    stageTitle[i] = "STAGE " + level + "   " + ZoneName(level);
+                    stageStatus[i] = unlocked
+                        ? "BEST  " + Best(level)
+                        : "LOCKED   -   CLEAR STAGE " + (level - 1);
+                }
+            }
 
             for (int i = 0; i < 3; i++)
             {
@@ -752,16 +1083,12 @@ namespace M0.Game
 
                 Rect number = U(110f, top + 7f, 34f, 34f, s);
                 UiSkin.Slot(number, unlocked, s);
-                GUI.Label(number, level.ToString(), heading);
+                GUI.Label(number, SlotNames[i], heading);
 
-                GUI.Label(U(154f, top + 5f, 240f, 18f, s), "STAGE " + level + "   " + ZoneName(level),
-                    unlocked ? body : small);
+                GUI.Label(U(154f, top + 5f, 240f, 18f, s), stageTitle[i], unlocked ? body : small);
                 GUI.Label(U(154f, top + 25f, 300f, 16f, s), StageZones[i], small);
 
-                string status = unlocked
-                    ? "BEST  " + Best(level)
-                    : "LOCKED   -   CLEAR STAGE " + (level - 1);
-                LabelRight(U(100f, top + 5f, 380f, 18f, s), status, small);
+                LabelRight(U(100f, top + 5f, 380f, 18f, s), stageStatus[i], small);
 
                 if (unlocked)
                 {
@@ -823,9 +1150,22 @@ namespace M0.Game
             GUI.Label(U(128f, 152f, 120f, 16f, s), "KILLS", small);
             GUI.Label(U(128f, 176f, 120f, 16f, s), "ACCURACY", small);
             GUI.Label(U(252f, 124f, 120f, 22f, s), Clock(world.RunTime), heading);
-            GUI.Label(U(252f, 148f, 120f, 22f, s), world.Kills.ToString(), heading);
-            GUI.Label(U(252f, 172f, 120f, 22f, s),
-                Mathf.RoundToInt(world.Accuracy * 100f) + "%", heading);
+
+            if (killsCache != world.Kills)
+            {
+                killsCache = world.Kills;
+                killsText = killsCache.ToString();
+            }
+
+            int accuracy = Mathf.RoundToInt(world.Accuracy * 100f);
+            if (accuracyCache != accuracy)
+            {
+                accuracyCache = accuracy;
+                accuracyText = accuracy + "%";
+            }
+
+            GUI.Label(U(252f, 148f, 120f, 22f, s), killsText, heading);
+            GUI.Label(U(252f, 172f, 120f, 22f, s), accuracyText, heading);
 
             string coop;
             if (!Root.HasSecondPlayer)
@@ -836,7 +1176,14 @@ namespace M0.Game
             {
                 int p1 = Root.Players.Count > 0 ? Root.Players[0].Deaths : 0;
                 int p2 = Root.Players.Count > 1 ? Root.Players[1].Deaths : 0;
-                coop = "2 PLAYERS   P1 " + p1 + " DEATHS   P2 " + p2 + " DEATHS";
+                int key = p1 * 101 + p2;
+                if (coopCache != key)
+                {
+                    coopCache = key;
+                    coopText = "2 PLAYERS   P1 " + p1 + " DEATHS   P2 " + p2 + " DEATHS";
+                }
+
+                coop = coopText;
             }
 
             GUI.Label(U(128f, 200f, 220f, 16f, s), coop, small);
@@ -862,7 +1209,7 @@ namespace M0.Game
             LabelCenter(U(80f, 268f, 480f, 16f, s),
                 Root.ResultsDelay > 0f ? "..." : "ENTER / SPACE / PAD A      ESC TITLE", small);
             LabelCenter(U(80f, 304f, 480f, 14f, s),
-                "SHANGHAI NOIR   -   M10", small);
+                "SHANGHAI NOIR   -   M12", small);
 
             GUI.depth = 0;
         }
@@ -905,37 +1252,10 @@ namespace M0.Game
             LabelCenter(U(44f, 124f, 240f, 14f, s), "THE CITY KEEPS ITS SECRETS", small);
             UiSkin.Rule(U(44f, 142f, 240f, 2f, s), s);
 
-            string[] lines =
-            {
-                "CAST",
-                "P1 / P2   THE RUNNERS",
-                "THE BUTCHER   STAGE 1",
-                "THE DOCKMASTER   STAGE 2",
-                "THE OVERSEER   STAGE 3",
-                "",
-                "STAGES",
-                "ALLEY / STREET / BAR / PLAZA",
-                "DOCKS / WAREHOUSE / LOADING",
-                "PARAMOUNT / BACKSTAGE / No.76",
-                "",
-                "ART",
-                "GGC-ART v1.0   PAPER AND INK",
-                "M11 MONTH-CARD PLATES",
-                "TYPE   GGC PRESS",
-                "",
-                "SOUND",
-                "RUNTIME SYNTHESIS   NO SAMPLES",
-                "FOUR LOOPS   M10",
-                "",
-                "M1 - M11   ONE BAD NIGHT IN SHANGHAI",
-                "ALL STAGES UNLOCKED",
-                "BEST TIMES SAVED"
-            };
-
             float scroll = Mathf.Max(0f, Root.CreditsTime - 1.2f) * 16f;
             Rect view = U(44f, 150f, 240f, 140f, s);
             GUI.BeginGroup(view);
-            for (int i = 0; i < lines.Length; i++)
+            for (int i = 0; i < CreditLines.Length; i++)
             {
                 float y = (i * 17f - scroll) * s;
                 if (y < -18f * s || y > view.height)
@@ -943,17 +1263,14 @@ namespace M0.Game
                     continue;
                 }
 
-                bool header = lines[i].Length > 0
-                              && (lines[i] == "CAST" || lines[i] == "STAGES" || lines[i] == "ART"
-                                  || lines[i] == "SOUND");
-                if (header)
+                if (CreditHeader[i])
                 {
-                    GUI.Label(new Rect(0f, y, view.width, 16f * s), lines[i], heading);
+                    GUI.Label(new Rect(0f, y, view.width, 16f * s), CreditLines[i], heading);
                     UiSkin.Rule(new Rect(0f, y + 15f * s, view.width, 2f * s), s);
                 }
                 else
                 {
-                    GUI.Label(new Rect(0f, y, view.width, 16f * s), lines[i], small);
+                    GUI.Label(new Rect(0f, y, view.width, 16f * s), CreditLines[i], small);
                 }
             }
 
@@ -962,6 +1279,65 @@ namespace M0.Game
             LabelCenter(U(44f, 300f, 240f, 14f, s), "ENTER / SPACE / PAD A   -   BACK TO MENU", small);
 
             GUI.depth = 0;
+        }
+
+        // ---- frame text caches ----------------------------------------------
+
+        /// <summary>
+        /// Two ints rendered once. The game-equivalent of a formatting cache: the string is only
+        /// rebuilt when an input changes, which keeps IMGUI at 0 B / frame once the HUD settles.
+        /// </summary>
+        sealed class CachedPair
+        {
+            readonly string separator;
+            readonly string suffix;
+            int first = int.MinValue;
+            int second = int.MinValue;
+            string value = "";
+
+            public CachedPair(string separator, string suffix)
+            {
+                this.separator = separator;
+                this.suffix = suffix;
+            }
+
+            public string Get(int a, int b)
+            {
+                if (a != first || b != second)
+                {
+                    first = a;
+                    second = b;
+                    value = a + separator + b + suffix;
+                }
+
+                return value;
+            }
+        }
+
+        /// <summary>One int rendered once with a fixed prefix / suffix.</summary>
+        sealed class CachedInt
+        {
+            readonly string prefix;
+            readonly string suffix;
+            int last = int.MinValue;
+            string value = "";
+
+            public CachedInt(string prefix, string suffix)
+            {
+                this.prefix = prefix;
+                this.suffix = suffix;
+            }
+
+            public string Get(int number)
+            {
+                if (number != last)
+                {
+                    last = number;
+                    value = prefix + number + suffix;
+                }
+
+                return value;
+            }
         }
     }
 }

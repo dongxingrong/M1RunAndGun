@@ -43,6 +43,9 @@ namespace M0.Game
         Layer rainLayer;
         string zoneKey = "";
 
+        /// <summary>Last name handed to SetZone; the per-frame caller passes the same string.</summary>
+        string lastName = "";
+
         public string CurrentZone { get { return zoneKey; } }
 
         public void Build(Transform parent, float camMinX, float camMaxX)
@@ -101,9 +104,19 @@ namespace M0.Game
             return layer;
         }
 
-        /// <summary>Swaps every parallax layer to one zone set; procedural when a PNG is missing.</summary>
+        /// <summary>
+        /// Swaps every parallax layer to one zone set; procedural when a PNG is missing. GameRoot
+        /// calls this every frame with the same name, so the equal-name early out keeps the zone
+        /// lookup off the per-frame allocation path (M12 GC audit).
+        /// </summary>
         public void SetZone(string zoneName)
         {
+            if (zoneName == lastName)
+            {
+                return;
+            }
+
+            lastName = zoneName;
             string key = ArtDraw.EnvKeyOfName(zoneName);
             if (key == zoneKey)
             {

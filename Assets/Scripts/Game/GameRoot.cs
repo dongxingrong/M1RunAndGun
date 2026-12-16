@@ -31,6 +31,7 @@ namespace M0.Game
         readonly List<InputSnapshot> snapshots = new List<InputSnapshot>(2);
         readonly List<PropView> propViews = new List<PropView>();
         readonly Dictionary<SimEnemy, EnemyView> enemyViews = new Dictionary<SimEnemy, EnemyView>();
+        readonly Dictionary<string, Stack<EnemyView>> enemyPool = new Dictionary<string, Stack<EnemyView>>();
         readonly List<int> usedPads = new List<int>();
 
         SimWorld world;
@@ -375,10 +376,7 @@ namespace M0.Game
         {
             foreach (KeyValuePair<SimEnemy, EnemyView> pair in enemyViews)
             {
-                if (pair.Value != null)
-                {
-                    Destroy(pair.Value.gameObject);
-                }
+                ReleaseEnemyView(pair.Value);
             }
 
             enemyViews.Clear();
@@ -492,6 +490,11 @@ namespace M0.Game
 
         void Update()
         {
+            // Debug / acceptance keys are global on purpose: F1 (help + perf), F3 (art tier) and F4
+            // (hurt test) used to live inside the fixed step, so they did nothing in the menu, the
+            // clear report, the credits or while paused. M12 moved them here.
+            DebugKeys();
+
             if (state == GameState.Menu)
             {
                 if (settings != null && settings.Open)
@@ -708,7 +711,8 @@ namespace M0.Game
             StartLevel(level);
         }
 
-        void StepSimulation()
+        /// <summary>Global debug keys, valid in every state (M12).</summary>
+        void DebugKeys()
         {
             if (InputRouter.HelpKeyPressed() && hud != null)
             {
@@ -723,14 +727,19 @@ namespace M0.Game
                           + "  missing: " + ArtLibrary.MissingFrames);
             }
 
-            if (InputRouter.HurtTestKeyPressed())
+            bool playing = state == GameState.Playing && world != null
+                           && (pauseMenu == null || !pauseMenu.Paused);
+            if (playing && InputRouter.HurtTestKeyPressed())
             {
                 for (int i = 0; i < players.Count; i++)
                 {
                     world.HurtPlayer(players[i], 8f);
                 }
             }
+        }
 
+        void StepSimulation()
+        {
             TryJoin();
 
             for (int i = 0; i < routers.Count; i++)
@@ -815,9 +824,7 @@ namespace M0.Game
                 SimEnemy enemy = world.Enemies[i];
                 if (!enemyViews.ContainsKey(enemy))
                 {
-                    GameObject go = new GameObject("Enemy_" + enemy.Kind);
-                    go.transform.SetParent(transform, false);
-                    EnemyView view = go.AddComponent<EnemyView>();
+                    EnemyView view = TakeEnemyView(enemy.ArtId);
                     view.Bind(enemy);
                     enemyViews.Add(enemy, view);
                 }
@@ -851,11 +858,58 @@ namespace M0.Game
             {
                 EnemyView view = enemyViews[stale[i]];
                 enemyViews.Remove(stale[i]);
-                if (view != null)
+                ReleaseEnemyView(view);
+            }
+        }
+
+        /// <summary>
+        /// Enemy view pool (M12 GC audit). Waves spawn and kill enemies continuously, and building
+        /// the rig means a GameObject plus a dozen sprite quads; recycling the whole view per art id
+        /// keeps spawn spikes out of the combat frame.
+        /// </summary>
+        EnemyView TakeEnemyView(string artId)
+        {
+            Stack<EnemyView> pool;
+            if (enemyPool.TryGetValue(artId, out pool))
+            {
+                while (pool.Count > 0)
                 {
-                    Destroy(view.gameObject);
+                    EnemyView pooled = pool.Pop();
+                    if (pooled != null)
+                    {
+                        return pooled;
+                    }
                 }
             }
+
+            GameObject go = new GameObject("Enemy_" + artId);
+            go.transform.SetParent(transform, false);
+            return go.AddComponent<EnemyView>();
+        }
+
+        void ReleaseEnemyView(EnemyView view)
+        {
+            if (view == null)
+            {
+                return;
+            }
+
+            string artId = view.ArtId;
+            view.Unbind();
+            if (string.IsNullOrEmpty(artId))
+            {
+                Destroy(view.gameObject);
+                return;
+            }
+
+            Stack<EnemyView> pool;
+            if (!enemyPool.TryGetValue(artId, out pool))
+            {
+                pool = new Stack<EnemyView>();
+                enemyPool[artId] = pool;
+            }
+
+            pool.Push(view);
         }
 
         void LateUpdate()

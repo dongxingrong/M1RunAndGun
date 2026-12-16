@@ -678,7 +678,11 @@ namespace M0.Art
             }
         }
 
-        /// <summary>Lower case zone key from Level*.ZoneAt, used by ParallaxCity.SetZone.</summary>
+        /// <summary>
+        /// Lower case zone key from Level*.ZoneAt, used by ParallaxCity.SetZone. The three campaign
+        /// names are answered from constants so a per-frame caller never allocates a string; the
+        /// ToLowerInvariant fallback only runs for a name outside the table.
+        /// </summary>
         public static string EnvKeyOfName(string zoneName)
         {
             if (string.IsNullOrEmpty(zoneName))
@@ -686,9 +690,32 @@ namespace M0.Art
                 return "alley";
             }
 
-            string key = zoneName.ToLowerInvariant();
-            // HUD/ZoneAt calls the last stage "HQ"; the art set is filed as hqtop.
-            return key == "hq" ? "hqtop" : key;
+            switch (zoneName)
+            {
+                case "ALLEY":
+                    return "alley";
+                case "STREET":
+                    return "street";
+                case "BAR":
+                    return "bar";
+                case "PLAZA":
+                    return "plaza";
+                case "DOCKS":
+                    return "docks";
+                case "WAREHOUSE":
+                    return "warehouse";
+                case "LOADING":
+                    return "loading";
+                case "PARAMOUNT":
+                    return "paramount";
+                case "BACKSTAGE":
+                    return "backstage";
+                case "HQ":
+                    // HUD/ZoneAt calls the last stage "HQ"; the art set is filed as hqtop.
+                    return "hqtop";
+            }
+
+            return zoneName.ToLowerInvariant();
         }
 
         /// <summary>
