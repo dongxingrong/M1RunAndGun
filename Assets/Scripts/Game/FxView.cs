@@ -101,6 +101,35 @@ namespace M0.Game
             return sr;
         }
 
+        /// <summary>Hides every pooled renderer, used when the level is torn down.</summary>
+        public void Clear()
+        {
+            if (tracers == null)
+            {
+                return;
+            }
+
+            HideAll(tracers);
+            HideAll(sparks);
+            HideAll(bullets);
+            HideAll(bottles);
+            HideAll(fireGlow);
+            HideAll(fireCore);
+            HideAll(blastInk);
+            HideAll(blastCore);
+        }
+
+        static void HideAll(SpriteRenderer[] views)
+        {
+            for (int i = 0; i < views.Length; i++)
+            {
+                if (views[i] != null)
+                {
+                    views[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
         public void Render(SimWorld world)
         {
             EnsurePools();
@@ -108,7 +137,6 @@ namespace M0.Game
             {
                 return;
             }
-
             RenderTracers(world);
             RenderSparks(world);
             RenderBullets(world);

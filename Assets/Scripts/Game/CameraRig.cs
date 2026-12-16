@@ -77,6 +77,30 @@ namespace M0.Game
             }
         }
 
+        /// <summary>Re-clamps an existing rig to a new stage without rebuilding the camera.</summary>
+        public void Configure(float camMinX, float camMaxX)
+        {
+            minX = camMinX;
+            maxX = camMaxX;
+            zoom = 1f;
+
+            if (followTarget != null)
+            {
+                Vector3 p = followTarget.position;
+                p.x = Mathf.Clamp(p.x, minX, maxX);
+                p.y = CenterY;
+                followTarget.position = p;
+            }
+
+            if (Cam != null)
+            {
+                Vector3 p = Cam.transform.position;
+                p.x = Mathf.Clamp(p.x, minX, maxX);
+                p.y = CenterY;
+                Cam.transform.position = p;
+            }
+        }
+
         public void UpdateFollow(List<SimPlayer> players, float dt, float alpha, bool bossActive)
         {
             if (Cam == null || followTarget == null || players == null || players.Count == 0)

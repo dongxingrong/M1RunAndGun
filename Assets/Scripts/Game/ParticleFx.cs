@@ -57,6 +57,24 @@ namespace M0.Game
             }
         }
 
+        /// <summary>Drops every live particle, used when a new stage is built.</summary>
+        public void Clear()
+        {
+            if (particles == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < particles.Length; i++)
+            {
+                particles[i].Active = false;
+                if (views[i] != null)
+                {
+                    views[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
         public void Consume(IList<ParticleEvent> events)
         {
             EnsurePools();

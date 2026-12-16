@@ -176,6 +176,38 @@ namespace M0.Art
             return p.ToSprite(Vector2.zero, 1f, FilterMode.Point);
         }
 
+        /// <summary>Shipping container silhouette used as stage 2 hard cover.</summary>
+        public static Sprite Container(float width, float height)
+        {
+            Painter p = new Painter(Mathf.RoundToInt(width), Mathf.RoundToInt(height));
+            p.Rect(0f, 0f, width, height, ArtSpec.Iron);
+            p.Rect(0f, height - 6f, width, height, Blend(ArtSpec.Iron, ArtSpec.Paper, 0.28f));
+
+            // corrugated steel ribs
+            for (float x = 6f; x < width - 6f; x += 9f)
+            {
+                p.Rect(x, 5f, x + 1.2f, height - 10f, ArtSpec.Ink2);
+                p.Rect(x + 2f, 5f, x + 2.8f, height - 10f, Blend(ArtSpec.Iron, ArtSpec.Paper, 0.12f));
+            }
+
+            // brass corner castings
+            p.Rect(0f, 0f, 9f, 9f, ArtSpec.Brass);
+            p.Rect(width - 9f, 0f, width, 9f, ArtSpec.Brass);
+            p.Rect(0f, height - 9f, 9f, height, ArtSpec.Brass);
+            p.Rect(width - 9f, height - 9f, width, height, ArtSpec.Brass);
+
+            // double door seam and hazard band
+            p.Rect(width * 0.5f - 3.4f, 5f, width * 0.5f - 1.8f, height - 10f, ArtSpec.Ink2);
+            p.Rect(width * 0.5f + 1.8f, 5f, width * 0.5f + 3.4f, height - 10f, ArtSpec.Ink2);
+            p.Rect(10f, 12f, width - 10f, 19f, Blend(ArtSpec.Lantern, ArtSpec.Iron, 0.2f));
+
+            p.Rect(0f, 0f, width, 2.4f, ArtSpec.Ink);
+            p.Rect(0f, height - 2.4f, width, height, ArtSpec.Ink);
+            p.Rect(0f, 0f, 2.4f, height, ArtSpec.Ink);
+            p.Rect(width - 2.4f, 0f, width, height, ArtSpec.Ink);
+            return p.ToSprite(Vector2.zero, 1f, FilterMode.Point);
+        }
+
         // ------------------------------------------------------------ L0 sky
 
         public static Sprite Sky(float width, float originX)
@@ -608,7 +640,10 @@ namespace M0.Art
         {
             Street = 0,
             Bar = 1,
-            Plaza = 2
+            Plaza = 2,
+            Docks = 3,
+            Warehouse = 4,
+            Loading = 5
         }
 
         /// <summary>
@@ -628,6 +663,15 @@ namespace M0.Art
                     break;
                 case BackdropZone.Bar:
                     PaintBarBack(p, w);
+                    break;
+                case BackdropZone.Docks:
+                    PaintDocksBack(p, w);
+                    break;
+                case BackdropZone.Warehouse:
+                    PaintWarehouseBack(p, w);
+                    break;
+                case BackdropZone.Loading:
+                    PaintLoadingBack(p, w);
                     break;
                 default:
                     PaintPlazaBack(p, w);
@@ -806,6 +850,222 @@ namespace M0.Art
                 p.Disc(x, 258f, 7f, ArtSpec.Lantern);
                 p.Rect(x - 4f, 264f, x + 4f, 267f, ArtSpec.Brass);
             }
+        }
+
+        // ------------------------------------------------------------ stage 2 backdrops
+
+        /// <summary>Container yard: night water, stacked boxes and a crane gantry.</summary>
+        static void PaintDocksBack(Painter p, int w)
+        {
+            p.Rect(0f, 150f, w, 196f, ArtSpec.Sky1);
+            for (float y = 154f; y < 194f; y += 7f)
+            {
+                for (float rx = 0f; rx < w; rx += 46f)
+                {
+                    p.Rect(rx, y, Mathf.Min(rx + 28f, w), y + 1.2f, ArtSpec.Sky2);
+                }
+            }
+
+            p.Rect(0f, 140f, w, 150f, ArtSpec.Ink2);
+
+            System.Random rng = new System.Random(4242);
+            float x = 0f;
+            while (x < w)
+            {
+                float bw = 130f + (float)rng.NextDouble() * 100f;
+                float bh = 110f + (float)rng.NextDouble() * 90f;
+                int pick = rng.Next(3);
+                Color body = pick == 0 ? ArtSpec.Jade : (pick == 1 ? ArtSpec.BrickDk : ArtSpec.Iron);
+                p.Rect(x, 0f, x + bw, bh, body);
+
+                for (float cx = x + 6f; cx < x + bw - 6f; cx += 12f)
+                {
+                    p.Rect(cx, 4f, cx + 1.2f, bh - 6f, Blend(body, ArtSpec.Ink, 0.35f));
+                }
+
+                p.Rect(x, bh - 6f, x + bw, bh, Blend(body, ArtSpec.Paper, 0.22f));
+                p.Rect(x, bh - 3f, x + bw, bh, ArtSpec.Ink);
+                p.Rect(x, 0f, x + 2.4f, bh, ArtSpec.Ink);
+                p.Rect(x + bw - 2.4f, 0f, x + bw, bh, ArtSpec.Ink);
+                p.Rect(x + 4f, 10f, x + bw - 4f, 17f, ArtSpec.Brass);
+
+                x += bw + 16f;
+            }
+
+            // crane gantry and hanging work lights
+            p.Rect(0f, 262f, w, 270f, ArtSpec.Ink2);
+            p.Rect(0f, 254f, w, 258f, ArtSpec.Ink);
+            for (float leg = 160f; leg < w; leg += 520f)
+            {
+                p.Rect(leg, 210f, leg + 14f, 262f, ArtSpec.Ink2);
+                p.Rect(leg + 13f, 210f, leg + 15.4f, 262f, ArtSpec.Ink);
+                p.Capsule(leg + 60f, 254f, leg + 60f, 196f, 1.6f, ArtSpec.Ink);
+                p.Rect(leg + 46f, 186f, leg + 74f, 196f, ArtSpec.Brass);
+
+                if (leg + 420f < w)
+                {
+                    p.Disc(leg + 420f, 236f, 9f, ArtSpec.Ink);
+                    p.Disc(leg + 420f, 236f, 7f, ArtSpec.Lantern);
+                }
+            }
+
+            // mooring bollards along the quay edge
+            for (float bx = 90f; bx < w; bx += 260f)
+            {
+                p.Rect(bx - 7f, 0f, bx + 7f, 20f, ArtSpec.Iron);
+                p.Disc(bx, 20f, 8f, ArtSpec.Iron);
+                p.Rect(bx - 2.4f, 20f, bx + 2.4f, 32f, ArtSpec.Ink2);
+            }
+        }
+
+        /// <summary>Warehouse interior: corrugated walls, steel trusses, racks and roller doors.</summary>
+        static void PaintWarehouseBack(Painter p, int w)
+        {
+            p.Rect(0f, 0f, w, 330f, Blend(ArtSpec.Iron, ArtSpec.Ink, 0.35f));
+            for (float x = 0f; x < w; x += 14f)
+            {
+                p.Rect(x, 0f, x + 1.2f, 330f, ArtSpec.Ink2);
+                p.Rect(x + 2f, 0f, x + 2.6f, 330f, Blend(ArtSpec.Iron, ArtSpec.Paper, 0.10f));
+            }
+
+            p.Rect(0f, 0f, w, 54f, Blend(ArtSpec.Plaster, ArtSpec.Ink, 0.42f));
+            p.Rect(0f, 50f, w, 54f, ArtSpec.Ink);
+
+            p.Rect(0f, 300f, w, 330f, ArtSpec.Ink2);
+            for (float x = 20f; x < w; x += 90f)
+            {
+                p.Capsule(x, 300f, x + 45f, 328f, 3f, ArtSpec.Iron);
+                p.Capsule(x + 45f, 328f, x + 90f, 300f, 3f, ArtSpec.Iron);
+            }
+
+            p.Rect(0f, 296f, w, 300f, ArtSpec.Ink);
+
+            for (float x = 60f; x < w - 60f; x += 300f)
+            {
+                p.Rect(x, 312f, x + 150f, 324f, ArtSpec.Window);
+                p.Rect(x, 312f, x + 150f, 313.4f, ArtSpec.Ink);
+            }
+
+            System.Random rng = new System.Random(8811);
+            for (float bay = 30f; bay < w - 120f; bay += 240f)
+            {
+                bool door = rng.NextDouble() < 0.3;
+                if (door)
+                {
+                    p.Rect(bay, 54f, bay + 150f, 190f, ArtSpec.Ink);
+                    p.Rect(bay + 3f, 54f, bay + 147f, 187f, ArtSpec.Iron);
+                    for (float y = 60f; y < 186f; y += 7f)
+                    {
+                        p.Rect(bay + 3f, y, bay + 147f, y + 1.4f, ArtSpec.Ink2);
+                    }
+
+                    p.Rect(bay + 3f, 180f, bay + 147f, 187f, ArtSpec.Brass);
+                }
+                else
+                {
+                    p.Rect(bay, 54f, bay + 4f, 210f, ArtSpec.Ink2);
+                    p.Rect(bay + 146f, 54f, bay + 150f, 210f, ArtSpec.Ink2);
+                    for (int level = 0; level < 3; level++)
+                    {
+                        float sy = 66f + level * 48f;
+                        p.Rect(bay, sy, bay + 150f, sy + 4f, ArtSpec.Ink);
+                        for (int b = 0; b < 4; b++)
+                        {
+                            float bx = bay + 10f + b * 34f;
+                            float bh = 18f + (b % 2) * 8f;
+                            Color box = b % 3 == 0
+                                ? ArtSpec.Wood
+                                : (b % 3 == 1 ? ArtSpec.Plaster : Blend(ArtSpec.Brick, ArtSpec.Wood, 0.4f));
+                            p.Rect(bx, sy + 4f, bx + 26f, sy + 4f + bh, box);
+                            p.Rect(bx, sy + 4f, bx + 26f, sy + 5.4f, ArtSpec.Ink2);
+                        }
+                    }
+                }
+
+                float lx = bay + 75f;
+                p.Capsule(lx, 260f, lx, 232f, 1.4f, ArtSpec.Ink);
+                p.Disc(lx, 226f, 8f, ArtSpec.Ink);
+                p.Disc(lx, 226f, 6f, ArtSpec.Lamp);
+            }
+
+            for (float sx = 0f; sx < w; sx += 480f)
+            {
+                p.Rect(sx, 0f, sx + 12f, 300f, ArtSpec.Ink2);
+                p.Rect(sx + 11f, 0f, sx + 13.4f, 300f, ArtSpec.Ink);
+            }
+
+            p.Rect(0f, 0f, w, 2.4f, ArtSpec.Ink);
+        }
+
+        /// <summary>Loading dock: shutters, a docked trailer and hazard markings.</summary>
+        static void PaintLoadingBack(Painter p, int w)
+        {
+            p.Rect(0f, 0f, w, 330f, Blend(ArtSpec.Plaster, ArtSpec.Ink, 0.30f));
+            for (float y = 8f; y < 320f; y += 24f)
+            {
+                p.Rect(0f, y, w, y + 1.2f, Blend(ArtSpec.Plaster, ArtSpec.Ink, 0.18f));
+            }
+
+            p.Rect(0f, 300f, w, 330f, ArtSpec.Ink2);
+            p.Rect(0f, 296f, w, 300f, ArtSpec.Ink);
+
+            int bayIndex = 0;
+            for (float bay = 40f; bay < w - 160f; bay += 320f)
+            {
+                int kind = bayIndex % 3;
+                if (kind == 0)
+                {
+                    p.Rect(bay, 40f, bay + 210f, 250f, ArtSpec.Ink);
+                    p.Rect(bay + 5f, 45f, bay + 205f, 245f, Blend(ArtSpec.Iron, ArtSpec.Paper, 0.06f));
+                    for (float y = 52f; y < 244f; y += 8f)
+                    {
+                        p.Rect(bay + 5f, y, bay + 205f, y + 1.6f, ArtSpec.Ink2);
+                    }
+
+                    p.Rect(bay + 5f, 238f, bay + 205f, 245f, ArtSpec.Brass);
+                    for (float hx = bay; hx < bay + 210f; hx += 22f)
+                    {
+                        p.Rect(hx, 32f, hx + 11f, 42f, ArtSpec.Lantern);
+                    }
+                }
+                else if (kind == 1)
+                {
+                    p.Rect(bay + 20f, 30f, bay + 190f, 210f, ArtSpec.Ink);
+                    p.Rect(bay + 26f, 36f, bay + 184f, 204f, Blend(ArtSpec.Iron, ArtSpec.Ink, 0.25f));
+                    p.Rect(bay + 96f, 36f, bay + 100f, 204f, ArtSpec.Ink2);
+                    p.Rect(bay + 30f, 46f, bay + 180f, 52f, ArtSpec.Brass);
+                    p.Rect(bay + 30f, 36f, bay + 34f, 204f, ArtSpec.Brass);
+                    p.Rect(bay + 176f, 36f, bay + 180f, 204f, ArtSpec.Brass);
+                    p.Rect(bay + 8f, 26f, bay + 202f, 32f, ArtSpec.Ink);
+                }
+                else
+                {
+                    p.Rect(bay + 30f, 90f, bay + 170f, 200f, ArtSpec.Ink);
+                    p.Rect(bay + 36f, 96f, bay + 164f, 194f, ArtSpec.Jade);
+                    p.Rect(bay + 52f, 120f, bay + 148f, 128f, ArtSpec.Paper);
+                    p.Rect(bay + 52f, 146f, bay + 148f, 152f, ArtSpec.Paper);
+                    p.Rect(bay + 52f, 168f, bay + 120f, 174f, ArtSpec.Paper);
+                }
+
+                float lx = bay + 260f;
+                if (lx < w)
+                {
+                    p.Capsule(lx, 296f, lx, 270f, 1.6f, ArtSpec.Ink);
+                    p.Rect(lx - 16f, 262f, lx + 16f, 268f, ArtSpec.Ink);
+                    p.Rect(lx - 12f, 260f, lx + 12f, 263f, ArtSpec.Window);
+                }
+
+                bayIndex++;
+            }
+
+            p.Rect(0f, 18f, w, 24f, Blend(ArtSpec.Gold, ArtSpec.Plaster, 0.25f));
+            for (float bx = 70f; bx < w; bx += 160f)
+            {
+                p.Rect(bx, 0f, bx + 12f, 18f, ArtSpec.Ink);
+                p.Rect(bx + 2f, 2f, bx + 10f, 16f, ArtSpec.Iron);
+            }
+
+            p.Rect(0f, 0f, w, 2.4f, ArtSpec.Ink);
         }
 
         // ------------------------------------------------------------ helpers

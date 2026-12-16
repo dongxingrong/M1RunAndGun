@@ -20,6 +20,7 @@ namespace M0.Game
         GUIStyle title;
         GUIStyle body;
         GUIStyle small;
+        GUIStyle button;
         Texture2D white;
         float s = -1f;
 
@@ -44,6 +45,13 @@ namespace M0.Game
                 BuildStyles();
             }
 
+            if (Root.State == GameState.Menu)
+            {
+                DrawStartMenu();
+                GUI.color = Color.white;
+                return;
+            }
+
             if (Root.World != null && Root.World.FlashT > 0f)
             {
                 Color flash = ArtSpec.WhiteHot;
@@ -57,9 +65,17 @@ namespace M0.Game
             DrawCheckpoint();
             DrawPickupFeedback();
             DrawGateToast();
+            DrawStageToast();
             DrawDowned();
             DrawJoinHint();
             DrawVictory();
+            if (Root.State == GameState.Results)
+            {
+                DrawResults();
+                GUI.color = Color.white;
+                return;
+            }
+
             if (ShowHelp)
             {
                 DrawHelp();
@@ -87,6 +103,24 @@ namespace M0.Game
             small = new GUIStyle(body);
             small.fontSize = Mathf.RoundToInt(9f * s);
             small.normal.textColor = ArtSpec.Ink2;
+
+            button = new GUIStyle(GUI.skin.button);
+            button.fontSize = Mathf.RoundToInt(10f * s);
+            button.fontStyle = FontStyle.Bold;
+            button.normal.textColor = ArtSpec.Paper;
+            button.hover.textColor = ArtSpec.WhiteHot;
+            button.active.textColor = ArtSpec.Ink;
+            button.normal.background = SolidTexture(ArtSpec.Ink);
+            button.hover.background = SolidTexture(ArtSpec.Ink2);
+            button.active.background = SolidTexture(ArtSpec.Crimson);
+        }
+
+        static Texture2D SolidTexture(Color color)
+        {
+            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            texture.SetPixels(new[] { color, color, color, color });
+            texture.Apply();
+            return texture;
         }
 
         // ---- helpers ---------------------------------------------------------
@@ -200,12 +234,13 @@ namespace M0.Game
 
             SimWorld world = Root.World;
             string zone = world != null ? world.ZoneName : "ALLEY";
+            string stage = world != null ? world.LevelLabel : "STAGE 1";
             int wave = world != null ? world.WaveNumber : 0;
             int total = world != null ? world.WaveTotal : 0;
             float time = world != null ? world.RunTime : 0f;
 
             GUI.Label(U(ArtSpec.CanvasW - ArtSpec.SafeEdge - 200f, ArtSpec.SafeEdge + 4f, 196f, 18f, s),
-                zone + "   WAVE " + wave + "/" + total, small);
+                stage + "  " + zone + "  W" + wave + "/" + total, small);
             GUI.Label(U(ArtSpec.CanvasW - ArtSpec.SafeEdge - 200f, ArtSpec.SafeEdge + 20f, 196f, 18f, s),
                 "TIME " + Clock(time) + "   ART " + ArtLibrary.Quality.ToString().ToUpper(), small);
         }
@@ -236,18 +271,19 @@ namespace M0.Game
             Fill(U(148f, 300f, 284f, 10f, s), ArtSpec.Paper2);
             Fill(U(149.2f, 301.2f, 281.6f * ratio, 7.6f, s), ArtSpec.Crimson);
 
+            string bossName = world.BossName;
             string label;
             if (world.BossDefeated)
             {
-                label = "BUTCHER DOWN";
+                label = bossName + " DOWN";
             }
             else if (world.Boss != null && world.Boss.Phase >= 2)
             {
-                label = "BUTCHER  PHASE 2   (BACK = x2.5)";
+                label = bossName + "  PHASE 2   (BACK = x2.5)";
             }
             else
             {
-                label = "BUTCHER  PHASE 1   (BACK = x2.5)";
+                label = bossName + "  PHASE 1   (BACK = x2.5)";
             }
 
             GUI.Label(U(148f, 289f, 284f, 16f, s), label, small);
@@ -297,9 +333,22 @@ namespace M0.Game
                 return;
             }
 
-            Rect panel = U(200f, 46f, 214f, 22f, s);
+            Rect panel = U(188f, 46f, 238f, 22f, s);
             PaperPanel(panel);
-            GUI.Label(U(207f, 50f, 202f, 16f, s), world.GateToast, small);
+            GUI.Label(U(195f, 50f, 226f, 16f, s), world.GateToast, small);
+        }
+
+        void DrawStageToast()
+        {
+            SimWorld world = Root.World;
+            if (world == null || world.StageToastT <= 0f || world.StageToast.Length == 0)
+            {
+                return;
+            }
+
+            Rect panel = U(236f, 60f, 168f, 22f, s);
+            PaperPanel(panel);
+            GUI.Label(U(244f, 64f, 154f, 16f, s), world.StageToast, small);
         }
 
         void DrawDowned()
@@ -347,28 +396,122 @@ namespace M0.Game
         void DrawVictory()
         {
             SimWorld world = Root.World;
-            if (world == null || !world.BossDefeated)
+            if (world == null || !world.BossDefeated || Root.State != GameState.Playing)
             {
                 return;
             }
 
             Rect panel = U(170f, 150f, 300f, 64f, s);
             PaperPanel(panel);
-            GUI.Label(U(180f, 157f, 280f, 22f, s), "BUTCHER DOWN", title);
+            GUI.Label(U(180f, 157f, 280f, 22f, s), world.BossName + " DOWN", title);
             GUI.Label(U(180f, 177f, 280f, 16f, s),
-                "TIME " + Clock(world.RunTime) + "   DEATHS " + TotalDeaths(), small);
-            GUI.Label(U(180f, 193f, 280f, 16f, s), "F1 HELP   F3 ART   ESC PAUSE", small);
+                "TIME " + Clock(world.RunTime) + "   KILLS " + world.Kills, small);
+            GUI.Label(U(180f, 193f, 280f, 16f, s), "REPORT INCOMING", small);
         }
 
-        int TotalDeaths()
+
+        // ---- boot menu and stage clear report --------------------------------
+
+        void DrawStartMenu()
         {
-            int deaths = 0;
-            for (int i = 0; i < Root.Players.Count; i++)
+            GUI.depth = -5;
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.03f, 0.02f, 0.02f, 0.82f));
+
+            Rect panel = U(122f, 40f, 396f, 282f, s);
+            PaperPanel(panel);
+
+            GUI.Label(U(140f, 50f, 360f, 28f, s), "M4   RUN AND GUN", title);
+            GUI.Label(U(140f, 78f, 360f, 16f, s), "TWO STAGES   -   LOCAL CO-OP   -   64 u SCALE", small);
+
+            if (GUI.Button(U(140f, 104f, 360f, 34f, s), "1   STAGE 1   ALLEY / STREET / BAR / PLAZA", button))
             {
-                deaths += Root.Players[i].Deaths;
+                Root.StartLevel(1);
             }
 
-            return deaths;
+            bool unlocked = ProgressStore.StageTwoUnlocked;
+            bool previous = GUI.enabled;
+            GUI.enabled = unlocked;
+            string stageTwoLabel = unlocked
+                ? "2   STAGE 2   DOCKS / WAREHOUSE / LOADING"
+                : "2   STAGE 2   LOCKED  -  CLEAR STAGE 1";
+            if (GUI.Button(U(140f, 146f, 360f, 34f, s), stageTwoLabel, button) && unlocked)
+            {
+                Root.StartLevel(2);
+            }
+
+            GUI.enabled = previous;
+
+            string best = ProgressStore.BestStageTwoTime > 0f
+                ? "BEST STAGE 2   " + Clock(ProgressStore.BestStageTwoTime)
+                : (unlocked ? "STAGE 2 UNLOCKED" : "STAGE 2 SAVED ON ARRIVAL");
+            GUI.Label(U(140f, 188f, 360f, 16f, s), best, body);
+
+            GUI.Label(U(140f, 212f, 360f, 14f, s), "P1  A/D run  SPACE jump x2  SHIFT dash  CTRL roll  MOUSE fire", small);
+            GUI.Label(U(140f, 228f, 360f, 14f, s), "P1  1/2/3 weapon  R reload  G molotov  ESC pause / rebind", small);
+            GUI.Label(U(140f, 244f, 360f, 14f, s), "P2  F2 or pad START joins  ARROWS aim  ENTER fire", small);
+            GUI.Label(U(140f, 264f, 360f, 16f, s), "ESC QUITS PLAY   -   F3 ART QUALITY", small);
+
+            GUI.depth = 0;
+        }
+
+        void DrawResults()
+        {
+            SimWorld world = Root.World;
+            if (world == null)
+            {
+                return;
+            }
+
+            GUI.depth = -5;
+            Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0.03f, 0.02f, 0.02f, 0.72f));
+
+            Rect panel = U(112f, 58f, 416f, 238f, s);
+            PaperPanel(panel);
+
+            bool final = Root.LevelIndex == 2;
+            GUI.Label(U(130f, 68f, 380f, 26f, s),
+                final ? "MISSION COMPLETE" : "STAGE 1 CLEAR", title);
+            GUI.Label(U(130f, 96f, 380f, 16f, s),
+                world.BossName + " DOWN   -   " + (final ? "DOCKS SECURED" : "THE ALLEY IS CLEAR"), body);
+
+            string accuracy = Mathf.RoundToInt(world.Accuracy * 100f) + "%";
+            GUI.Label(U(130f, 124f, 180f, 16f, s), "TIME      " + Clock(world.RunTime), body);
+            GUI.Label(U(130f, 144f, 180f, 16f, s), "KILLS     " + world.Kills, body);
+            GUI.Label(U(130f, 164f, 180f, 16f, s), "ACCURACY  " + accuracy, body);
+
+            string coop;
+            if (!Root.HasSecondPlayer)
+            {
+                coop = "SOLO RUN";
+            }
+            else
+            {
+                int p1 = Root.Players.Count > 0 ? Root.Players[0].Deaths : 0;
+                int p2 = Root.Players.Count > 1 ? Root.Players[1].Deaths : 0;
+                coop = "2 PLAYERS   P1 " + p1 + " DEATHS   P2 " + p2 + " DEATHS";
+            }
+
+            GUI.Label(U(284f, 124f, 232f, 16f, s), "CO-OP", small);
+            GUI.Label(U(284f, 140f, 232f, 16f, s), coop, small);
+            GUI.Label(U(284f, 158f, 232f, 16f, s),
+                Root.HasSecondPlayer ? "P2 ACTIVE AT CLEAR" : "P2 DID NOT JOIN", small);
+            GUI.Label(U(284f, 176f, 232f, 16f, s),
+                "SHOTS " + world.TotalShots + "   HITS " + world.TotalHits, small);
+
+            bool previous = GUI.enabled;
+            GUI.enabled = Root.ResultsDelay <= 0f;
+            string next = final ? "BACK TO MENU" : "CONTINUE TO STAGE 2";
+            if (GUI.Button(U(130f, 202f, 380f, 34f, s), next, button))
+            {
+                Root.ConfirmResults();
+            }
+
+            GUI.enabled = previous;
+
+            GUI.Label(U(130f, 248f, 380f, 16f, s),
+                Root.ResultsDelay > 0f ? "..." : "ENTER / SPACE / PAD A", small);
+
+            GUI.depth = 0;
         }
 
         void DrawHelp()

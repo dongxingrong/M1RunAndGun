@@ -3,12 +3,13 @@ using UnityEngine;
 namespace M0.Sim
 {
     /// <summary>
-    /// Minimal encounter director: a linear table of trigger x + spawn list. A wave spawns once the
-    /// co-op party reaches its trigger and the previous wave is dead, which keeps the pressure even
-    /// for a first time player (8-10 min) while a skilled run can push through in about 6.
+    /// Minimal encounter director: a linear table of trigger x + spawn list, one table per stage.
+    /// A wave spawns once the co-op party reaches its trigger and the previous wave is dead, which
+    /// keeps the pressure even for a first time player while a skilled run can push through faster.
     ///
-    /// Trigger values are authored against LevelM3 zone boundaries (alley 0-1300, street 1300-2700,
-    /// bar 2700-3900, plaza 3900-5100).
+    /// Stage 1 triggers are authored against the alley 0-1300 / street 1300-2700 / bar 2700-3900 /
+    /// plaza 3900-5100 split. Stage 2 uses docks 0-1700 / warehouse 1700-3600 / loading 3600-5000
+    /// and adds elite gunners to the mix.
     /// </summary>
     public sealed class EncounterDirector
     {
@@ -40,7 +41,7 @@ namespace M0.Sim
             return s;
         }
 
-        static readonly Wave[] Waves =
+        static readonly Wave[] WavesOne =
         {
             // ---- alley: teach melee, then a gunner, then the hound charge
             new Wave { TriggerX = 300f, Tag = "ALLEY CONTACT", Spawns = new[] { S(EnemyKind.Thrall, 445f), S(EnemyKind.Thrall, 490f) } },
@@ -70,19 +71,64 @@ namespace M0.Sim
             new Wave { TriggerX = 4180f, Tag = "PLAZA LAST STAND", Spawns = new[] { S(EnemyKind.Thrall, 4310f), S(EnemyKind.Thrall, 4340f), S(EnemyKind.Gunner, 4370f), S(EnemyKind.Knifer, 4390f) } }
         };
 
-        /// <summary>Inside the closed arena; the gate is at 4320, seals at 4364 and the checkpoint is 4364.</summary>
-        public const float BossTriggerX = 4400f;
+        static readonly Wave[] WavesTwo =
+        {
+            // ---- docks: container yard, pressure from the stacks and the crane deck
+            new Wave { TriggerX = 240f, Tag = "DOCK PATROL", Spawns = new[] { S(EnemyKind.Thrall, 380f), S(EnemyKind.Thrall, 415f), S(EnemyKind.Thrall, 450f) } },
+            new Wave { TriggerX = 430f, Tag = "CRANE CROSSFIRE", Spawns = new[] { S(EnemyKind.Gunner, 430f, 96.02f), S(EnemyKind.Gunner, 560f, 132.02f), S(EnemyKind.Thrall, 640f) } },
+            new Wave { TriggerX = 620f, Tag = "YARD DOGS", Spawns = new[] { S(EnemyKind.Hound, 720f), S(EnemyKind.Hound, 760f), S(EnemyKind.Thrall, 830f) } },
+            new Wave { TriggerX = 800f, Tag = "CONTAINER PUSH", Spawns = new[] { S(EnemyKind.Thrall, 900f), S(EnemyKind.Thrall, 935f), S(EnemyKind.Knifer, 975f), S(EnemyKind.Gunner, 950f, 120.02f) } },
+            new Wave { TriggerX = 1020f, Tag = "DOCK ELITE", Spawns = new[] { S(EnemyKind.EliteGunner, 1180f, 60.02f), S(EnemyKind.Thrall, 1150f), S(EnemyKind.Thrall, 1250f), S(EnemyKind.Knifer, 1280f) } },
+            new Wave { TriggerX = 1300f, Tag = "MOORING AMBUSH", Spawns = new[] { S(EnemyKind.Knifer, 1400f), S(EnemyKind.Knifer, 1430f), S(EnemyKind.Hound, 1470f), S(EnemyKind.Gunner, 1320f, 140.02f) } },
+
+            // ---- warehouse: catwalk gunners, shelving lanes and a second elite
+            new Wave { TriggerX = 1780f, Tag = "WAREHOUSE ENTRY", Spawns = new[] { S(EnemyKind.Thrall, 1900f), S(EnemyKind.Thrall, 1935f), S(EnemyKind.Gunner, 1900f, 112.02f) } },
+            new Wave { TriggerX = 1980f, Tag = "RACK CROSSFIRE", Spawns = new[] { S(EnemyKind.Gunner, 2080f, 148.02f), S(EnemyKind.Gunner, 2190f, 148.02f), S(EnemyKind.Knifer, 2150f) } },
+            new Wave { TriggerX = 2200f, Tag = "CATWALK SNIPERS", Spawns = new[] { S(EnemyKind.Gunner, 2420f, 96.02f), S(EnemyKind.Gunner, 2470f, 96.02f), S(EnemyKind.Thrall, 2450f), S(EnemyKind.Thrall, 2480f) } },
+            new Wave { TriggerX = 2480f, Tag = "FORKLIFT CHARGE", Spawns = new[] { S(EnemyKind.Hound, 2620f), S(EnemyKind.Hound, 2655f), S(EnemyKind.Thrall, 2700f), S(EnemyKind.Knifer, 2725f) } },
+            new Wave { TriggerX = 2720f, Tag = "SHELF AMBUSH", Spawns = new[] { S(EnemyKind.Knifer, 2870f), S(EnemyKind.Knifer, 2900f), S(EnemyKind.Gunner, 2720f, 142.02f), S(EnemyKind.Gunner, 2780f, 142.02f) } },
+            new Wave { TriggerX = 2960f, Tag = "ELITE PATROL", Spawns = new[] { S(EnemyKind.EliteGunner, 3120f), S(EnemyKind.Gunner, 3160f), S(EnemyKind.Thrall, 3185f), S(EnemyKind.Hound, 3205f) } },
+            new Wave { TriggerX = 3200f, Tag = "MEZZANINE", Spawns = new[] { S(EnemyKind.Gunner, 3220f, 150.02f), S(EnemyKind.Gunner, 3270f, 150.02f), S(EnemyKind.Knifer, 3330f), S(EnemyKind.Knifer, 3360f) } },
+            new Wave { TriggerX = 3400f, Tag = "WAREHOUSE LAST CALL", Spawns = new[] { S(EnemyKind.Thrall, 3500f), S(EnemyKind.Thrall, 3530f), S(EnemyKind.EliteGunner, 3560f), S(EnemyKind.Gunner, 3480f, 100.02f) } },
+
+            // ---- loading dock: heaviest mix, then the dockmaster
+            new Wave { TriggerX = 3700f, Tag = "DOCK RAMP", Spawns = new[] { S(EnemyKind.Thrall, 3800f), S(EnemyKind.Thrall, 3830f), S(EnemyKind.Gunner, 3900f, 140.02f), S(EnemyKind.Knifer, 3870f) } },
+            new Wave { TriggerX = 3920f, Tag = "TRAILER FIGHT", Spawns = new[] { S(EnemyKind.Hound, 4060f), S(EnemyKind.Hound, 4095f), S(EnemyKind.EliteGunner, 4150f), S(EnemyKind.Thrall, 4110f) } },
+            new Wave { TriggerX = 4140f, Tag = "LOADING BAY", Spawns = new[] { S(EnemyKind.Gunner, 4250f, 132.02f), S(EnemyKind.Gunner, 4300f, 132.02f), S(EnemyKind.Thrall, 4310f), S(EnemyKind.Knifer, 4340f) } },
+            new Wave { TriggerX = 4280f, Tag = "FINAL GUARD", Spawns = new[] { S(EnemyKind.Thrall, 4360f), S(EnemyKind.Thrall, 4390f), S(EnemyKind.EliteGunner, 4395f), S(EnemyKind.Hound, 4350f) } }
+        };
+
+        /// <summary>Stage 1 trigger sits inside the plaza arena (gate 4320, checkpoint 4364).</summary>
+        public const float BossTriggerOne = 4400f;
+
+        /// <summary>Stage 2 trigger sits inside the loading dock arena (gate 4410, checkpoint 4420).</summary>
+        public const float BossTriggerTwo = 4470f;
 
         public int Index;
         public float Cooldown;
         public bool BossSpawned;
 
-        public int TotalWaves { get { return Waves.Length; } }
-        public int WaveNumber { get { return Mathf.Min(Index + (BossSpawned ? 0 : 1), Waves.Length); } }
+        readonly Wave[] waves;
+        readonly float bossTriggerX;
+
+        public EncounterDirector()
+            : this(1)
+        {
+        }
+
+        public EncounterDirector(int levelIndex)
+        {
+            waves = levelIndex >= 2 ? WavesTwo : WavesOne;
+            bossTriggerX = levelIndex >= 2 ? BossTriggerTwo : BossTriggerOne;
+        }
+
+        public int TotalWaves { get { return waves.Length; } }
+        public int WaveNumber { get { return Mathf.Min(Index + (BossSpawned ? 0 : 1), waves.Length); } }
+        public float BossTriggerX { get { return bossTriggerX; } }
 
         public string NextTag
         {
-            get { return Index < Waves.Length ? Waves[Index].Tag : "BUTCHER"; }
+            get { return Index < waves.Length ? waves[Index].Tag : "BOSS"; }
         }
 
         public void Reset()
@@ -99,9 +145,9 @@ namespace M0.Sim
                 Cooldown -= dt;
             }
 
-            if (Index < Waves.Length)
+            if (Index < waves.Length)
             {
-                Wave wave = Waves[Index];
+                Wave wave = waves[Index];
                 if (world.MaxPlayerX() >= wave.TriggerX && world.AliveEnemyCount() == 0 && Cooldown <= 0f)
                 {
                     for (int i = 0; i < wave.Spawns.Length; i++)
@@ -117,7 +163,7 @@ namespace M0.Sim
                 return;
             }
 
-            if (!BossSpawned && world.MaxPlayerX() >= BossTriggerX && world.AliveEnemyCount() == 0)
+            if (!BossSpawned && world.MaxPlayerX() >= bossTriggerX && world.AliveEnemyCount() == 0)
             {
                 BossSpawned = true;
                 world.SpawnBoss();
