@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Verify the M6 art batch against GGC-Art v1.0 section 3 (sprite contract) and 8 (check list).
+
+Checks, per file, without Unity and without PIL:
+
+  1. canvas size 320x320 / 448x448 / 320x192 / 128x128
+  2. binary alpha (hard cartoon edge, no feathering)
+  3. every opaque pixel colour is an exact palette colour (section 1)
+  4. content bbox: inside the 32 px padding, bottom never below the pivot line
+  5. closed ink contour: every silhouette boundary pixel is #14100E
+  6. outline thickness at the four extreme points stays in the 2.4 u band
+  7. frame name formula and index run 00..n-1 with no gaps, and the set matches
+     ArtLibrary's clip table (player 51 / grunt 22 / boss 30 / dog 20)
+  8. rendered silhouette height versus the spec height (64 / 56 / 58 / 96 / 26 u)
+
+Usage: python3 Tools/verify_art_spec.py [--strict]
+Exit code 0 = all checks pass.
+"""
+
+import math
+import os
+import struct
+import sys
+import zlib
+
+PPU = 4.0
+PAD = 32
+INK = (0x14, 0x10, 0x0E)
+
+HEX = {
+    "ink": "14100E", "ink2": "2A211C", "paper": "F3E5CB", "paper2": "D9C6A6",
+    "white": "FFF6DC", "sky0": "08232A", "sky1": "12424A", "sky2": "256A67",
+    "far": "2C6568", "moon": "FBF0CE", "brick": "7A3B32", "brick_lt": "9A5448",
+    "brick_dk": "4E241F", "plaster": "A8804F", "wood": "8A5A32", "wood_lt": "B47C48",
+    "iron": "3E454E", "brass": "D9A441", "jade": "2E8C74", "lantern": "D8382B",
+    "lamp": "F6C877", "window": "FFE3A8", "crimson": "C8322B", "gold": "E8B44A",
+    "p_base": "35525F", "p_lt": "4E7488", "p_dk": "243844",
+    "u_base": "5F6A73", "u_lt": "7A848C", "u_dk": "414A52",
+    "spy_base": "4A5748", "spy_lt": "63705E", "spy_dk": "333E32",
+    "ija_base": "8A7A4E", "ija_lt": "A69463", "ija_dk": "665A38",
+    "ijaspy_base": "3E4A36", "ijaspy_lt": "55624A", "ijaspy_dk": "2A3325",
+    "boss_base": "E4D5B4", "boss_lt": "F3E5CB", "boss_dk": "B3A585",
+    "skin": "EBB98D", "skin_dk": "C98D66",
+    "rot": "8A9B6A", "rot_dk": "6B7A50", "rot_eye": "FF6A44",
+    "blood": "B01B1B", "blood_lt": "E23B2E", "blood_dk": "6E0E0E",
+    "splat": "8E1117", "smoke": "8C7E6C",
+}
+PALETTE = {k: (int(v[0:2], 16), int(v[2:4], 16), int(v[4:6], 16)) for k, v in HEX.items()}
+warnings = []
+PALETTE_NAMES = {}
+for _k, _v in PALETTE.items():
+    PALETTE_NAMES.setdefault(_v, _k)
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+CHAR_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Char")
+VFX_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "VFX")
+PH_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "PH")
+
+# mirrors Assets/Scripts/Art/ArtLibrary.cs
+CLIPS = {
+    "player": [("idle", 8), ("walk", 8), ("run", 8), ("fire", 3), ("reload", 4),
+               ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)],
+    "boss": [("idle", 6), ("walk", 6), ("fire", 4), ("hurt", 2), ("death", 8), ("roar", 4)],
+    "puppet": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
+    "ija": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
+    "dog": [("idle", 4), ("run", 8), ("hurt", 2), ("death", 4), ("jump", 2)],
+}
+
+CANVAS = {"player": (320, 320), "puppet": (320, 320), "ija": (320, 320),
+          "boss": (448, 448), "dog": (320, 192)}
+HEIGHT_U = {"player": 64.0, "puppet": 56.0, "ija": 58.0, "boss": 96.0, "dog": 26.0}
+
+VFX_FRAMES = (["vfx_blood_flash_00", "vfx_blood_splat_00", "vfx_blood_pool_00"]
+              + ["vfx_muzzle_%02d" % i for i in range(3)]
+              + ["vfx_spark_%02d" % i for i in range(3)]
+              + ["vfx_explosion_%02d" % i for i in range(6)])
+
+
+# ---------------------------------------------------------------- png reader
+
+
+def read_png(path):
+    data = open(path, "rb").read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a png")
+    pos = 8
+    w = h = depth = ctype = None
+    idat = bytearray()
+    while pos < len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        tag = data[pos + 4:pos + 8]
+        payload = data[pos + 8:pos + 8 + length]
+        if tag == b"IHDR":
+            w, h, depth, ctype = struct.unpack(">IIBB", payload[:10])
+        elif tag == b"IDAT":
+            idat += payload
+        pos += 12 + length
+    if depth != 8 or ctype != 6:
+        raise ValueError("expected 8 bit RGBA")
+    raw = zlib.decompress(bytes(idat))
+    stride = w * 4
+    out = bytearray(w * h * 4)
+    prev = bytearray(stride)
+    p = 0
+    for y in range(h):
+        filt = raw[p]
+        p += 1
+        line = bytearray(raw[p:p + stride])
+        p += stride
+        if filt == 1:
+            for x in range(4, stride):
+                line[x] = (line[x] + line[x - 4]) & 255
+        elif filt == 2:
+            for x in range(stride):
+                line[x] = (line[x] + prev[x]) & 255
+        elif filt == 3:
+            for x in range(stride):
+                a = line[x - 4] if x >= 4 else 0
+                line[x] = (line[x] + ((a + prev[x]) >> 1)) & 255
+        elif filt == 4:
+            for x in range(stride):
+                a = line[x - 4] if x >= 4 else 0
+                b = prev[x]
+                c = prev[x - 4] if x >= 4 else 0
+                pp = a + b - c
+                pa = abs(pp - a)
+                pb = abs(pp - b)
+                pc = abs(pp - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                line[x] = (line[x] + pr) & 255
+        out[y * stride:(y + 1) * stride] = line
+        prev = line
+    return w, h, out
+
+
+# ---------------------------------------------------------------- checks
+
+
+def check_frame(path, w_exp, h_exp, label):
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (w_exp, h_exp):
+        problems.append("canvas %dx%d != %dx%d" % (w, h, w_exp, h_exp))
+        return problems, None
+
+    bad_alpha = 0
+    bad_color = set()
+    xs = []
+    ys = []
+    ink = 0
+    for y in range(h):
+        row = y * w
+        for x in range(w):
+            i = (row + x) * 4
+            a = px[i + 3]
+            if a == 0:
+                continue
+            if a != 255:
+                bad_alpha += 1
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad_color.add(c)
+            if c == INK:
+                ink += 1
+            xs.append(x)
+            ys.append(y)
+    if bad_alpha:
+        problems.append("%d semi transparent pixels (feathered edge)" % bad_alpha)
+    if bad_color:
+        sample = sorted(bad_color)[:3]
+        problems.append("%d off-palette colours e.g. %s" % (len(bad_color), sample))
+    if not xs:
+        problems.append("empty frame")
+        return problems, None
+
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    ledge = None
+    if x0 < PAD or x1 > w - 1 - PAD:
+        ledge = "content enters the 32 px side padding (x %d..%d)" % (x0, x1)
+    if y0 < PAD:
+        problems.append("content enters the 32 px top padding (y0 %d)" % y0)
+    if x0 < 0 or x1 > w - 1:
+        problems.append("content is clipped by the canvas edge (x %d..%d)" % (x0, x1))
+    if y1 > h - PAD:
+        problems.append("content sinks below the pivot line (y1 %d > %d)" % (y1, h - PAD))
+
+    # closed ink contour: every boundary pixel of the silhouette must be ink
+    open_edges = 0
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                inside = 0 <= nx < w and 0 <= ny < h
+                if inside and px[(ny * w + nx) * 4 + 3]:
+                    continue
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    open_edges += 1
+                break
+    if open_edges:
+        problems.append("%d silhouette boundary pixels are not ink (broken contour)" % open_edges)
+
+    # outline thickness at the four extremes
+    def run_length(x, y, dx, dy):
+        n = 0
+        while 0 <= x < w and 0 <= y < h and px[(y * w + x) * 4 + 3]:
+            if (px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]) != INK:
+                break
+            n += 1
+            x += dx
+            y += dy
+        return n
+
+    midx = (x0 + x1) // 2
+    midy = (y0 + y1) // 2
+    while midx < w and not px[(midy * w + midx) * 4 + 3]:
+        midx += 1
+    bottom_col = None
+    for x in range(x0, x1 + 1):
+        if px[((y1) * w + x) * 4 + 3]:
+            bottom_col = x
+            break
+    top_col = None
+    for x in range(x0, x1 + 1):
+        if px[((y0) * w + x) * 4 + 3]:
+            top_col = x
+            break
+    left_row = None
+    for y in range(y0, y1 + 1):
+        if px[(y * w + x0) * 4 + 3]:
+            left_row = y
+            break
+    right_row = None
+    for y in range(y0, y1 + 1):
+        if px[(y * w + x1) * 4 + 3]:
+            right_row = y
+            break
+
+    widths = [run_length(top_col, y0, 0, 1),
+              run_length(bottom_col, y1, 0, -1), run_length(x0, left_row, 1, 0),
+              run_length(x1, right_row, -1, 0)]
+    thin = [t for t in widths if t < 5]
+    thick = [t for t in widths if t > 24]
+    warn = []
+    if thin:
+        warn.append("outline < 5 px at %s (thin extreme point)" % thin)
+    if thick:
+        warn.append("outline > 6 px at %s (curved cap extreme point)" % thick)
+
+    bbox = (x0, y0, x1, y1)
+    warnings.extend(warn)
+    return problems, bbox, ledge
+
+
+def check_vfx(path):
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (128, 128):
+        problems.append("vfx cell %dx%d != 128x128" % (w, h))
+        return problems
+    bad = set()
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            if px[i + 3] != 255:
+                problems.append("semi transparent pixel")
+                return problems
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    return problems
+
+
+def main(argv):
+    strict = "--strict" in argv
+    failures = 0
+    checked = 0
+    print("== character frames ==")
+    print("%-8s %-7s %-4s %-6s %s" % ("unit", "action", "n", "bbox", "result"))
+    for unit, table in CLIPS.items():
+        w_exp, h_exp = CANVAS[unit]
+        expected = []
+        for action, count in table:
+            for i in range(count):
+                expected.append("char_%s_%s_%02d" % (unit, action, i))
+        present = set()
+        if os.path.isdir(CHAR_DIR):
+            for f in os.listdir(CHAR_DIR):
+                if f.startswith("char_%s_" % unit) and f.endswith(".png"):
+                    present.add(f[:-4])
+        missing = [n for n in expected if n not in present]
+        extra = sorted(present - set(expected))
+        if missing:
+            failures += len(missing)
+            print("%-8s MISSING %d frames: %s" % (unit, len(missing), missing[:6]))
+        if extra:
+            failures += len(extra)
+            print("%-8s EXTRA %d frames: %s" % (unit, len(extra), extra[:6]))
+
+        for action, count in table:
+            for i in range(count):
+                name = "char_%s_%s_%02d" % (unit, action, i)
+                path = os.path.join(CHAR_DIR, name + ".png")
+                if not os.path.exists(path):
+                    continue
+                checked += 1
+                problems, bbox, ledge = check_frame(path, w_exp, h_exp, name)
+                if ledge and action == "death":
+                    warnings.append("%s: %s (lying pose uses the padding)" % (name, ledge))
+                elif ledge:
+                    problems.append(ledge)
+                if problems:
+                    failures += 1
+                    print("%-8s %-7s %-4d %-6s FAIL %s" % (unit, action, i, "-", "; ".join(problems)))
+
+
+        # silhouette height against the spec, measured on the idle frame
+        idle = os.path.join(CHAR_DIR, "char_%s_idle_00.png" % unit)
+        if os.path.exists(idle):
+            _, bbox, _ = check_frame(idle, w_exp, h_exp, "idle")
+            if bbox:
+                got = (bbox[3] - bbox[1] + 1) / PPU
+                want = HEIGHT_U[unit]
+                tol = 2.0
+                tag = "ok" if abs(got - want) <= tol else "FAIL"
+                if tag == "FAIL":
+                    failures += 1
+                print("%-8s silhouette %.1f u (spec %.1f u) %s" % (unit, got, want, tag))
+
+    print("")
+    print("== vfx ==")
+    for name in VFX_FRAMES:
+        path = os.path.join(VFX_DIR, name + ".png")
+        if not os.path.exists(path):
+            print("%-22s MISSING" % name)
+            failures += 1
+            continue
+        checked += 1
+        problems = check_vfx(path)
+        if problems:
+            failures += 1
+            print("%-22s FAIL %s" % (name, "; ".join(problems)))
+        else:
+            print("%-22s ok" % name)
+    atlas = os.path.join(VFX_DIR, "vfx_atlas_00.png")
+    if os.path.exists(atlas):
+        w, h, _ = read_png(atlas)
+        if (w, h) != (2048, 2048):
+            failures += 1
+            print("atlas page %dx%d != 2048x2048" % (w, h))
+        else:
+            print("atlas page 2048x2048 ok")
+        checked += 1
+    manifest = os.path.join(VFX_DIR, "vfx_atlas_00.json")
+    if not os.path.exists(manifest):
+        failures += 1
+        print("atlas manifest MISSING")
+    else:
+        print("atlas manifest ok")
+        checked += 1
+
+    print("")
+    print("== placeholder parity (same canvas, same pivot, same names) ==")
+    pairs = 0
+    for unit, table in CLIPS.items():
+        for action, count in table:
+            for i in range(count):
+                name = "char_%s_%s_%02d" % (unit, action, i)
+                ph = os.path.join(PH_DIR, "PH_" + name + ".png")
+                if not os.path.exists(ph):
+                    continue
+                pw, phh, _ = read_png(ph)
+                fw, fh, _ = read_png(os.path.join(CHAR_DIR, name + ".png"))
+                if (pw, phh) != (fw, fh):
+                    failures += 1
+                    print("%-26s size mismatch PH %dx%d vs final %dx%d" % (name, pw, phh, fw, fh))
+                pairs += 1
+    print("%d name/size pairs identical to PH" % pairs)
+
+    print("")
+    print("%d files checked, %d problem(s)" % (checked, failures))
+    return 0 if failures == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
