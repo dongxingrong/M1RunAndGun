@@ -2,19 +2,24 @@ using System.Collections.Generic;
 using UnityEngine;
 using M0.Art;
 using M0.Sim;
+using static M0.Game.LevelBuild;
 
 namespace M0.Game
 {
     /// <summary>
-    /// M3 level: one continuous 5100 u room with four zones.
+    /// Stage 1: one continuous 5100 u room with four zones.
     ///   alley  0-1300    the M1 sample, kept as the tutorial stretch
     ///   street 1300-2700 shop fronts, barricades, awnings
     ///   bar    2700-3900 interior, counter and mezzanine
     ///   plaza  3900-5100 butcher arena, sealed by a portcullis at 4320
     /// All geometry is generated from code, every visual is a placeholder painted at runtime.
     /// </summary>
-    public static class LevelM3
+    public static class LevelOne
     {
+        public const int Index = 1;
+        public const string Label = "STAGE 1";
+        public const string BossName = "THE BUTCHER";
+        public const float BossSpawnX = 4760f;
         public const float Width = 5100f;
         public const float GroundY = 0f;
 
@@ -43,6 +48,17 @@ namespace M0.Game
             }
 
             return x < PlazaX ? "BAR" : "PLAZA";
+        }
+
+        /// <summary>Level wide simulation settings shared by both stages.</summary>
+        public static void ApplyWorld(SimWorld world)
+        {
+            world.LevelIndex = Index;
+            world.LevelLabel = Label;
+            world.BossName = BossName;
+            world.BossKind = EnemyKind.Boss;
+            world.BossSpawnX = BossSpawnX;
+            world.SetCheckpoints(Checkpoints);
         }
 
         public static List<PropView> Build(Transform root, SimWorld world, out ArenaGateView gate)
@@ -152,127 +168,5 @@ namespace M0.Game
             return propViews;
         }
 
-        static void Backdrop(Transform root, string name, float x0, float width, ArtDraw.BackdropZone zone)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(x0, 0f, 0f);
-            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = ArtDraw.ZoneBack(zone, width);
-            sr.sortingOrder = -820;
-        }
-
-        static void Box(Transform root, string name, float cx, float cy, float w, float h, Sprite visual)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(cx, cy, 0f);
-
-            BoxCollider2D box = go.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(w, h);
-
-            Surface surface = go.AddComponent<Surface>();
-            surface.Kind = SurfaceKind.Solid;
-
-            if (visual != null)
-            {
-                GameObject view = new GameObject("Art");
-                view.transform.SetParent(go.transform, false);
-                view.transform.localPosition = new Vector3(-w * 0.5f, -h * 0.5f, 0f);
-                SpriteRenderer sr = view.AddComponent<SpriteRenderer>();
-                sr.sprite = visual;
-                sr.sortingOrder = 1;
-            }
-        }
-
-        static void OneWay(Transform root, string name, float cx, float topY, float w)
-        {
-            const float thickness = 12f;
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(cx, topY - thickness * 0.5f, 0f);
-
-            BoxCollider2D box = go.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(w, thickness);
-
-            Surface surface = go.AddComponent<Surface>();
-            surface.Kind = SurfaceKind.OneWay;
-
-            GameObject view = new GameObject("Art");
-            view.transform.SetParent(go.transform, false);
-            view.transform.localPosition = new Vector3(-w * 0.5f, -thickness * 0.5f, 0f);
-            SpriteRenderer sr = view.AddComponent<SpriteRenderer>();
-            sr.sprite = ArtDraw.Platform(w, thickness);
-            sr.sortingOrder = 4;
-        }
-
-        static void Crate(Transform root, string name, float cx, float cy, float w, float h)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(cx, cy, 0f);
-
-            BoxCollider2D box = go.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(w, h);
-
-            Surface surface = go.AddComponent<Surface>();
-            surface.Kind = SurfaceKind.Solid;
-
-            GameObject view = new GameObject("Art");
-            view.transform.SetParent(go.transform, false);
-            view.transform.localPosition = new Vector3(-w * 0.5f, -h * 0.5f, 0f);
-            SpriteRenderer sr = view.AddComponent<SpriteRenderer>();
-            sr.sprite = ArtDraw.Crate(w, h);
-            sr.sortingOrder = 6;
-        }
-
-        static void AddProp(Transform root, SimWorld world, List<PropView> views, PropTier tier,
-            PropShape shape, float x, float y, float w, float h)
-        {
-            SimProp prop = new SimProp(tier, shape, new Vector2(x, y), new Vector2(w, h));
-            world.Props.Add(prop);
-            views.Add(PropView.Create(root, prop));
-        }
-
-        static void CheckpointPad(Transform root, float x, bool spawn)
-        {
-            GameObject mark = new GameObject("Checkpoint");
-            mark.transform.SetParent(root, false);
-            mark.transform.position = new Vector3(x, 1f, 0f);
-
-            SpriteRenderer pad = mark.AddComponent<SpriteRenderer>();
-            pad.sprite = ArtDraw.Disc();
-            pad.color = spawn ? ArtSpec.Crimson : ArtSpec.Gold;
-            pad.sortingOrder = 2;
-            mark.transform.localScale = new Vector3(38f, 5f, 1f);
-
-            GameObject pole = new GameObject("Pole");
-            pole.transform.SetParent(root, false);
-            pole.transform.position = new Vector3(x + 20f, 26f, 0f);
-            SpriteRenderer poleSr = pole.AddComponent<SpriteRenderer>();
-            poleSr.sprite = ArtDraw.Disc();
-            poleSr.color = ArtSpec.Ink;
-            poleSr.sortingOrder = 3;
-            pole.transform.localScale = new Vector3(3f, 52f, 1f);
-
-            GameObject flag = new GameObject("Flag");
-            flag.transform.SetParent(root, false);
-            flag.transform.position = new Vector3(x + 34f, 44f, 0f);
-            SpriteRenderer flagSr = flag.AddComponent<SpriteRenderer>();
-            flagSr.sprite = ArtDraw.Disc();
-            flagSr.color = spawn ? ArtSpec.Crimson : ArtSpec.Gold;
-            flagSr.sortingOrder = 4;
-            flag.transform.localScale = new Vector3(26f, 14f, 1f);
-        }
-
-        static void LightPool(Transform root, float x)
-        {
-            GameObject go = new GameObject("LightPool");
-            go.transform.SetParent(root, false);
-            go.transform.position = new Vector3(x, 13f, 0f);
-            SpriteRenderer sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = ArtDraw.LightPool();
-            sr.sortingOrder = 3;
-        }
     }
 }

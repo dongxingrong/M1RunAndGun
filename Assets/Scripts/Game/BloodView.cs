@@ -71,6 +71,31 @@ namespace M0.Game
             return sr;
         }
 
+        /// <summary>Clears every decal and drop, used when a new stage is built.</summary>
+        public void Clear()
+        {
+            if (inkDrops == null)
+            {
+                return;
+            }
+
+            HideAll(inkDrops);
+            HideAll(bloodDrops);
+            HideAll(marks);
+            HideAll(flashes);
+        }
+
+        static void HideAll(SpriteRenderer[] views)
+        {
+            for (int i = 0; i < views.Length; i++)
+            {
+                if (views[i] != null)
+                {
+                    views[i].gameObject.SetActive(false);
+                }
+            }
+        }
+
         public void Render(SimWorld world)
         {
             EnsurePools();

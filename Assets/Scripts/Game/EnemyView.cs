@@ -27,6 +27,12 @@ namespace M0.Game
         SpriteRenderer hpBack;
         SpriteRenderer hpFill;
         SpriteRenderer weakSpot;
+        SpriteRenderer eliteSash;
+        SpriteRenderer gunL;
+        SpriteRenderer gunR;
+
+        /// <summary>Cool iron wash that separates the dockmaster from the butcher silhouette.</summary>
+        static readonly Color DockmasterTint = new Color(0.74f, 0.82f, 0.88f, 1f);
 
         string action = "idle";
         float animTime;
@@ -40,6 +46,7 @@ namespace M0.Game
             BuildQuads();
             BuildHealthBar();
             BuildWeakSpot();
+            BuildKindAccents();
         }
 
         void BuildSprites()
@@ -112,6 +119,30 @@ namespace M0.Game
             weakSpot.transform.localPosition = new Vector3(0f, 54f, 0f);
         }
 
+        /// <summary>
+        /// Stage 2 read at a glance: elites get a gold band across the chest, the dockmaster gets a
+        /// pair of Thompson quads so the twin burst has a visible source.
+        /// </summary>
+        void BuildKindAccents()
+        {
+            if (model.IsElite)
+            {
+                eliteSash = SpriteFactory.CreateQuad(transform, "EliteSash",
+                    new Vector2(model.Size.x + 4f, 5f), ArtSpec.Gold, BaseOrder + 4);
+                eliteSash.transform.localPosition = new Vector3(0f, 34f, 0f);
+            }
+
+            if (!model.IsDockmaster)
+            {
+                return;
+            }
+
+            gunR = SpriteFactory.CreateQuad(transform, "TommyR", new Vector2(20f, 4.4f), ArtSpec.Brass, BaseOrder + 4);
+            gunR.transform.localPosition = new Vector3(26f, 52f, 0f);
+            gunL = SpriteFactory.CreateQuad(transform, "TommyL", new Vector2(20f, 4.4f), ArtSpec.Brass, BaseOrder + 4);
+            gunL.transform.localPosition = new Vector3(10f, 44f, 0f);
+        }
+
         public void Render(float dt)
         {
             if (model == null)
@@ -142,7 +173,7 @@ namespace M0.Game
                 frame.sprite = clip;
                 frame.sortingOrder = order;
                 frame.flipX = model.Facing < 0;
-                Color tint = flash ? ArtSpec.WhiteHot : Color.white;
+                Color tint = flash ? ArtSpec.WhiteHot : (model.IsDockmaster ? DockmasterTint : Color.white);
                 tint.a = alpha;
                 frame.color = tint;
             }
@@ -150,6 +181,12 @@ namespace M0.Game
             {
                 Color baseColor = flash ? ArtSpec.WhiteHot : ArtSpec.FactionOf(model.ArtId).Base;
                 Color headColor = flash ? ArtSpec.WhiteHot : ArtSpec.FactionOf(model.ArtId).Light;
+                if (model.IsDockmaster)
+                {
+                    baseColor *= DockmasterTint;
+                    headColor *= DockmasterTint;
+                }
+
                 baseColor.a = alpha;
                 headColor.a = alpha;
                 body.color = baseColor;
@@ -169,6 +206,27 @@ namespace M0.Game
                 weakSpot.sortingOrder = order + 2;
                 weakSpot.color = model.BackHitT > 0f ? ArtSpec.WhiteHot : ArtSpec.Brass;
             }
+
+            if (eliteSash != null)
+            {
+                eliteSash.sortingOrder = order + 4;
+                Color sash = flash ? ArtSpec.WhiteHot : ArtSpec.Gold;
+                sash.a = alpha;
+                eliteSash.color = sash;
+            }
+
+            if (gunL != null && gunR != null)
+            {
+                float face = model.Facing;
+                gunL.transform.localPosition = new Vector3(10f * face, 44f, 0f);
+                gunR.transform.localPosition = new Vector3(26f * face, 52f, 0f);
+                gunL.sortingOrder = order + 4;
+                gunR.sortingOrder = order + 4;
+                Color gunColor = flash ? ArtSpec.WhiteHot : ArtSpec.Brass;
+                gunColor.a = alpha;
+                gunL.color = gunColor;
+                gunR.color = gunColor;
+            }
         }
 
         Sprite PickFrame(float dt)
@@ -186,7 +244,8 @@ namespace M0.Game
             {
                 next = "hurt";
             }
-            else if (model.Kind == EnemyKind.Gunner && model.State == EnemyState.Aim)
+            else if ((model.Kind == EnemyKind.Gunner || model.Kind == EnemyKind.EliteGunner
+                      || model.Kind == EnemyKind.Boss2) && model.State == EnemyState.Aim)
             {
                 next = "fire";
             }

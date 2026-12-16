@@ -37,11 +37,25 @@ namespace M0.Sim
         public readonly List<SfxEvent> SfxEvents = new List<SfxEvent>();
         public readonly List<ParticleEvent> ParticleEvents = new List<ParticleEvent>();
         public readonly BloodSystem Blood = new BloodSystem();
-        public readonly EncounterDirector Director = new EncounterDirector();
+        public readonly EncounterDirector Director;
 
         public Rect Bounds;
         public int Ticks;
         public int TotalShots;
+        public int TotalHits;
+        public int Kills;
+
+        /// <summary>Stage identity, copied from the level definition that built this world.</summary>
+        public int LevelIndex = 1;
+        public string LevelLabel = "STAGE 1";
+        public string BossName = "THE BUTCHER";
+        public EnemyKind BossKind = EnemyKind.Boss;
+        public float BossSpawnX = 4760f;
+
+        public float Accuracy
+        {
+            get { return TotalShots <= 0 ? 0f : Mathf.Clamp01(TotalHits / (float)TotalShots); }
+        }
 
         /// <summary>Kill feedback timers. Decremented in real time, the sim itself is frozen.</summary>
         public float HitStop;
@@ -70,6 +84,8 @@ namespace M0.Sim
         public bool GateOpened;
         public string GateToast = "";
         public float GateToastT;
+        public string StageToast = "";
+        public float StageToastT;
         public string PickupPrompt = "";
         public float PickupPromptT;
         public string PickupToast = "";
@@ -81,8 +97,15 @@ namespace M0.Sim
         readonly System.Random rng = new System.Random(31337);
 
         public SimWorld(Rect bounds)
+            : this(bounds, 1)
+        {
+        }
+
+        public SimWorld(Rect bounds, int levelIndex)
         {
             Bounds = bounds;
+            LevelIndex = levelIndex;
+            Director = new EncounterDirector(levelIndex);
             Checkpoint = new Vector2(bounds.xMin + 70f, 0.01f);
             WaveTotal = Director.TotalWaves;
             Blood.Collision = Collision;
@@ -112,6 +135,7 @@ namespace M0.Sim
             RunTime += dt;
             CheckpointToastT = Mathf.Max(0f, CheckpointToastT - dt);
             GateToastT = Mathf.Max(0f, GateToastT - dt);
+            StageToastT = Mathf.Max(0f, StageToastT - dt);
             WaveNumber = Director.WaveNumber;
             WaveTotal = Director.TotalWaves;
 
@@ -522,7 +546,7 @@ namespace M0.Sim
                 {
                     GateTriggered = true;
                     GateClosed = true;
-                    GateToast = "ARENA SEALED  -  DEFEAT THE BUTCHER";
+                    GateToast = "ARENA SEALED  -  DEFEAT " + BossName;
                     GateToastT = SimConst.GateToastTime;
                     EmitSfx(SfxId.GateSlam, new Vector2(GateX, 60f), 0.9f);
                     EmitParticles(ParticleKind.Dust, new Vector2(GateX, 4f), Vector2.up, 12, 1.2f);
@@ -836,6 +860,7 @@ namespace M0.Sim
             EmitParticles(ParticleKind.Muzzle, muzzle, player.Aim, def.Id == WeaponId.Shotgun ? 9 : 5,
                 def.Id == WeaponId.Shotgun ? 1.5f : 1f);
 
+            bool anyHit = false;
             for (int pellet = 0; pellet < def.Pellets; pellet++)
             {
                 Vector2 aim = def.SpreadDeg > 0f ? Rotate(player.Aim, ((float)rng.NextDouble() * 2f - 1f) * def.SpreadDeg) : player.Aim;
@@ -887,6 +912,7 @@ namespace M0.Sim
 
                 if (target != null)
                 {
+                    anyHit = true;
                     Blood.Spray(hitPoint, aim);
                     DamageEnemy(target, def.Damage, aim, hitPoint, false);
                     EmitParticles(ParticleKind.ImpactFlesh, hitPoint, aim, 5, 0.8f);
@@ -911,6 +937,10 @@ namespace M0.Sim
             }
 
             TotalShots++;
+            if (anyHit)
+            {
+                TotalHits++;
+            }
         }
 
         static Vector2 Rotate(Vector2 v, float degrees)
@@ -937,6 +967,7 @@ namespace M0.Sim
             bool killed = enemy.ApplyDamage(amount, dir, hitPoint);
             if (killed)
             {
+                Kills++;
                 HitStop = enemy.IsBoss ? 0.2f : FxConst.KillHitStop;
                 FlashT = FxConst.KillFlashLife;
                 if (!enemy.PoolQueued)
@@ -973,6 +1004,13 @@ namespace M0.Sim
             Shake(0.5f);
             EmitSfx(SfxId.BossRoar, boss.Pos, 1f);
             EmitParticles(ParticleKind.Dust, new Vector2(boss.Pos.x, Blood.GroundY), Vector2.up, 14, 1.4f);
+            if (boss.IsDockmaster)
+            {
+                SpawnEnemy(EnemyKind.EliteGunner, new Vector2(boss.Pos.x - 150f, 0.02f));
+                SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x + 120f, 0.02f));
+                return;
+            }
+
             SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x - 8f, 0.02f));
             SpawnEnemy(EnemyKind.Hound, new Vector2(boss.Pos.x + 30f, 0.02f));
         }
@@ -1007,19 +1045,23 @@ namespace M0.Sim
             return enemy;
         }
 
-        public void SpawnBoss()
+        public SimEnemy SpawnBoss()
         {
             if (BossActive || BossDefeated)
             {
-                return;
+                return Boss;
             }
 
-            Boss = SpawnEnemy(EnemyKind.Boss, new Vector2(4760f, 0.02f));
+            float spawnX = Mathf.Clamp(BossSpawnX, Bounds.xMin + 120f, Bounds.xMax - 60f);
+            Boss = SpawnEnemy(BossKind, new Vector2(spawnX, 0.02f));
             BossActive = true;
-            SpawnEnemy(EnemyKind.Thrall, new Vector2(4560f, 0.02f));
-            SpawnEnemy(EnemyKind.Thrall, new Vector2(4950f, 0.02f));
+            float guardMin = Bounds.xMin + 40f;
+            float guardMax = Bounds.xMax - 40f;
+            SpawnEnemy(EnemyKind.Thrall, new Vector2(Mathf.Clamp(spawnX - 200f, guardMin, guardMax), 0.02f));
+            SpawnEnemy(EnemyKind.Thrall, new Vector2(Mathf.Clamp(spawnX + 190f, guardMin, guardMax), 0.02f));
             Shake(0.4f);
             EmitSfx(SfxId.BossRoar, Boss.Pos, 1f);
+            return Boss;
         }
 
         public void BossWallCrash(SimEnemy boss)

@@ -327,6 +327,47 @@ namespace M0.Game
             Keyboard kb = Keyboard.current;
             return kb != null && kb.escapeKey.wasPressedThisFrame;
         }
+
+        /// <summary>Confirm for the boot menu and the stage clear report.</summary>
+        public static bool ConfirmKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb != null && (kb.enterKey.wasPressedThisFrame
+                               || kb.numpadEnterKey.wasPressedThisFrame
+                               || kb.spaceKey.wasPressedThisFrame))
+            {
+                return true;
+            }
+
+            for (int i = 0; i < Gamepad.all.Count; i++)
+            {
+                Gamepad pad = Gamepad.all[i];
+                if (pad != null && pad.added
+                    && (pad.buttonSouth.wasPressedThisFrame || pad.startButton.wasPressedThisFrame))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Boot menu stage pick: 1 or 2, zero when no stage key was pressed.</summary>
+        public static int LevelSelectKeyPressed()
+        {
+            Keyboard kb = Keyboard.current;
+            if (kb == null)
+            {
+                return 0;
+            }
+
+            if (kb.digit1Key.wasPressedThisFrame)
+            {
+                return 1;
+            }
+
+            return kb.digit2Key.wasPressedThisFrame ? 2 : 0;
+        }
 #elif ENABLE_LEGACY_INPUT_MANAGER
         Vector2 LegacyMouseAim(Vector2 playerPos)
         {
@@ -495,6 +536,25 @@ namespace M0.Game
         {
             return Input.GetKeyDown(KeyCode.Escape);
         }
+
+        public static bool ConfirmKeyPressed()
+        {
+            return Input.GetKeyDown(KeyCode.Return)
+                   || Input.GetKeyDown(KeyCode.KeypadEnter)
+                   || Input.GetKeyDown(KeyCode.Space)
+                   || Input.GetKeyDown(KeyCode.JoystickButton0)
+                   || Input.GetKeyDown(KeyCode.JoystickButton7);
+        }
+
+        public static int LevelSelectKeyPressed()
+        {
+            if (Input.GetKeyDown(KeyCode.Alpha1))
+            {
+                return 1;
+            }
+
+            return Input.GetKeyDown(KeyCode.Alpha2) ? 2 : 0;
+        }
 #else
         public static int GamepadCount
         {
@@ -529,6 +589,16 @@ namespace M0.Game
         public static bool PauseKeyPressed()
         {
             return false;
+        }
+
+        public static bool ConfirmKeyPressed()
+        {
+            return false;
+        }
+
+        public static int LevelSelectKeyPressed()
+        {
+            return 0;
         }
 #endif
     }

@@ -50,6 +50,21 @@ namespace M0.Game
             }
         }
 
+        /// <summary>Hides every pooled pickup, used when a new stage is built.</summary>
+        public void Clear()
+        {
+            if (glow == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < MaxPickups; i++)
+            {
+                glow[i].gameObject.SetActive(false);
+                icon[i].gameObject.SetActive(false);
+            }
+        }
+
         public void Render(SimWorld world)
         {
             EnsurePools();

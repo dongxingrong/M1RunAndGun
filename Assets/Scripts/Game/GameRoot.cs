@@ -5,10 +5,19 @@ using M0.Sim;
 
 namespace M0.Game
 {
+    public enum GameState
+    {
+        Menu = 0,
+        Playing = 1,
+        Results = 2
+    }
+
     /// <summary>
-    /// Entry point for the M3 vertical slice. Builds the 5100 u level, the tiled parallax layers,
-    /// the camera rig, HUD and both player slots at runtime, then drives the simulation at a fixed
-    /// 60 Hz while rendering with interpolation. Pausing freezes the fixed step but keeps drawing.
+    /// Entry point for the M4 build. It owns the boot menu, the two stages, the stage clear report
+    /// and the level hand-off:
+    ///   menu -> stage 1 (butcher) -> results -> stage 2 (dockmaster) -> results -> menu
+    /// Simulation still runs at a fixed 60 Hz with an interpolated render, pausing freezes the fixed
+    /// step but keeps drawing, and the clear report freezes both until the player confirms.
     /// </summary>
     public sealed class GameRoot : MonoBehaviour
     {
@@ -23,6 +32,7 @@ namespace M0.Game
         readonly List<int> usedPads = new List<int>();
 
         SimWorld world;
+        Transform levelRoot;
         CameraRig cameraRig;
         FxView fx;
         BloodView bloodView;
@@ -37,16 +47,26 @@ namespace M0.Game
         float accumulator;
         float alpha;
         int tickCount;
+        int levelIndex = 1;
+        GameState state = GameState.Menu;
+        float resultsDelay;
+        bool stageTwoClear;
 
         public List<SimPlayer> Players { get { return players; } }
         public SimWorld World { get { return world; } }
         public int TickCount { get { return tickCount; } }
         public float RenderAlpha { get { return alpha; } }
+        public GameState State { get { return state; } }
+        public int LevelIndex { get { return levelIndex; } }
+        public float ResultsDelay { get { return resultsDelay; } }
+        public bool StageTwoClear { get { return stageTwoClear; } }
+        public bool HasSecondPlayer { get { return players.Count > 1; } }
 
         void Awake()
         {
             Instance = this;
-            Build();
+            SetupServices();
+            EnterMenu();
         }
 
         void OnDestroy()
@@ -57,9 +77,9 @@ namespace M0.Game
             }
         }
 
-        void Build()
+        /// <summary>Scene independent services: camera, HUD, pools and audio. Built once per run.</summary>
+        void SetupServices()
         {
-            // The prototype never relies on dynamic bodies, Physics2D is only used for queries.
             Physics2D.gravity = Vector2.zero;
             Physics2D.queriesHitTriggers = false;
 
@@ -69,24 +89,14 @@ namespace M0.Game
                 strayCameras[i].gameObject.SetActive(false);
             }
 
-            world = new SimWorld(LevelM3.Bounds);
-            world.Blood.GroundY = LevelM3.GroundY;
-            world.SetCheckpoints(LevelM3.Checkpoints);
+            float camMinX = Mathf.Min(ArtSpec.CanvasW * 0.5f, LevelOne.Width * 0.5f);
+            float camMaxX = Mathf.Max(camMinX, LevelOne.Width - ArtSpec.CanvasW * 0.5f);
 
-            Transform levelRoot = new GameObject("Level").transform;
-            levelRoot.SetParent(transform, false);
-            propViews.AddRange(LevelM3.Build(levelRoot, world, out gateView));
-            Physics2D.SyncTransforms();
-
-            float halfWidth = ArtSpec.CanvasW * 0.5f;
-            float camMinX = Mathf.Min(halfWidth, LevelM3.Width * 0.5f);
-            float camMaxX = Mathf.Max(camMinX, LevelM3.Width - halfWidth);
+            cameraRig = gameObject.AddComponent<CameraRig>();
+            cameraRig.Setup(LevelOne.Bounds, ArtSpec.Sky0, camMinX, camMaxX);
 
             parallax = gameObject.AddComponent<ParallaxCity>();
             parallax.Build(transform, camMinX, camMaxX);
-
-            cameraRig = gameObject.AddComponent<CameraRig>();
-            cameraRig.Setup(LevelM3.Bounds, ArtSpec.Sky0, camMinX, camMaxX);
 
             fx = gameObject.AddComponent<FxView>();
             bloodView = gameObject.AddComponent<BloodView>();
@@ -99,11 +109,206 @@ namespace M0.Game
             hud.Root = this;
             pauseMenu = gameObject.AddComponent<PauseMenu>();
 
-            AddPlayer(LevelM3.SpawnA, InputDeviceKind.KeyboardMouse, -1);
-
-            Debug.Log("[M3] Slice ready. Art quality: " + ArtLibrary.Quality
+            Debug.Log("[M4] Build ready. Art quality: " + ArtLibrary.Quality
                       + "  frames loaded: " + ArtLibrary.LoadedFrames
                       + "  missing: " + ArtLibrary.MissingFrames);
+        }
+
+        // ---- flow -----------------------------------------------------------
+
+        public void EnterMenu()
+        {
+            TeardownLevel();
+            TeardownPlayers();
+            world = null;
+            levelIndex = 1;
+            stageTwoClear = false;
+            resultsDelay = 0f;
+            accumulator = 0f;
+            alpha = 0f;
+            state = GameState.Menu;
+            if (pauseMenu != null)
+            {
+                pauseMenu.SetPaused(false);
+            }
+        }
+
+        /// <summary>Builds stage 1 or stage 2 from scratch, keeping the local co-op roster.</summary>
+        public void StartLevel(int index)
+        {
+            if (state == GameState.Playing && index == levelIndex)
+            {
+                return;
+            }
+
+            int roster = players.Count;
+            InputDeviceKind partnerKind = roster >= 2 ? routers[1].Kind : InputDeviceKind.KeyboardArrows;
+            int partnerPad = roster >= 2 ? routers[1].GamepadIndex : -1;
+
+            TeardownLevel();
+            TeardownPlayers();
+
+            bool stageTwo = index == 2;
+            levelIndex = stageTwo ? 2 : 1;
+
+            Rect bounds = stageTwo ? LevelTwo.Bounds : LevelOne.Bounds;
+            Vector2 spawnA = stageTwo ? LevelTwo.SpawnA : LevelOne.SpawnA;
+            Vector2 spawnB = stageTwo ? LevelTwo.SpawnB : LevelOne.SpawnB;
+            float width = stageTwo ? LevelTwo.Width : LevelOne.Width;
+            string label = stageTwo ? LevelTwo.Label : LevelOne.Label;
+
+            world = new SimWorld(bounds, levelIndex);
+            if (stageTwo)
+            {
+                LevelTwo.ApplyWorld(world);
+            }
+            else
+            {
+                LevelOne.ApplyWorld(world);
+            }
+
+            world.Blood.GroundY = 0f;
+            world.StageToast = label + "   " + (stageTwo ? "DOCKS" : "ALLEY");
+            world.StageToastT = 3.2f;
+
+            levelRoot = new GameObject("Level").transform;
+            levelRoot.SetParent(transform, false);
+            ArenaGateView gate;
+            if (stageTwo)
+            {
+                propViews.AddRange(LevelTwo.Build(levelRoot, world, out gate));
+            }
+            else
+            {
+                propViews.AddRange(LevelOne.Build(levelRoot, world, out gate));
+            }
+
+            gateView = gate;
+            Physics2D.SyncTransforms();
+
+            float halfWidth = ArtSpec.CanvasW * 0.5f;
+            float camMinX = Mathf.Min(halfWidth, width * 0.5f);
+            float camMaxX = Mathf.Max(camMinX, width - halfWidth);
+            cameraRig.Configure(camMinX, camMaxX);
+
+            AddPlayer(spawnA, InputDeviceKind.KeyboardMouse, -1);
+            if (roster >= 2)
+            {
+                AddPlayer(spawnB, partnerKind, partnerPad);
+            }
+
+            state = GameState.Playing;
+            resultsDelay = 0f;
+            stageTwoClear = false;
+            accumulator = 0f;
+            alpha = 0f;
+            tickCount = 0;
+
+            if (stageTwo)
+            {
+                // Autosave: reaching the second stage is the only unlock condition.
+                ProgressStore.UnlockStageTwo();
+            }
+
+            Debug.Log("[M4] " + label + " started (" + (stageTwo ? "docks" : "alley") + ")  players: "
+                      + players.Count);
+        }
+
+        /// <summary>Leaves the report. Stage 1 hands off to stage 2, stage 2 returns to the menu.</summary>
+        public void ConfirmResults()
+        {
+            if (state != GameState.Results || resultsDelay > 0f)
+            {
+                return;
+            }
+
+            if (levelIndex == 1)
+            {
+                StartLevel(2);
+            }
+            else
+            {
+                EnterMenu();
+            }
+        }
+
+        void CheckStageClear()
+        {
+            if (state != GameState.Playing || world == null || !world.BossDefeated)
+            {
+                return;
+            }
+
+            state = GameState.Results;
+            resultsDelay = 1.4f;
+            stageTwoClear = levelIndex == 2;
+            if (stageTwoClear)
+            {
+                ProgressStore.RecordStageTwoClear(world.RunTime);
+            }
+
+            Debug.Log("[M4] Stage " + levelIndex + " clear. time " + world.RunTime.ToString("0.0")
+                      + "  kills " + world.Kills + "  accuracy " + Mathf.RoundToInt(world.Accuracy * 100f) + "%");
+        }
+
+        // ---- level lifetime -------------------------------------------------
+
+        void TeardownLevel()
+        {
+            foreach (KeyValuePair<SimEnemy, EnemyView> pair in enemyViews)
+            {
+                if (pair.Value != null)
+                {
+                    Destroy(pair.Value.gameObject);
+                }
+            }
+
+            enemyViews.Clear();
+            propViews.Clear();
+            gateView = null;
+
+            if (levelRoot != null)
+            {
+                Destroy(levelRoot.gameObject);
+                levelRoot = null;
+            }
+
+            if (fx != null)
+            {
+                fx.Clear();
+            }
+
+            if (bloodView != null)
+            {
+                bloodView.Clear();
+            }
+
+            if (particles != null)
+            {
+                particles.Clear();
+            }
+
+            if (pickupView != null)
+            {
+                pickupView.Clear();
+            }
+        }
+
+        void TeardownPlayers()
+        {
+            for (int i = 0; i < playerViews.Count; i++)
+            {
+                if (playerViews[i] != null)
+                {
+                    Destroy(playerViews[i].gameObject);
+                }
+            }
+
+            playerViews.Clear();
+            players.Clear();
+            routers.Clear();
+            snapshots.Clear();
+            usedPads.Clear();
         }
 
         void AddPlayer(Vector2 spawn, InputDeviceKind kind, int gamepad)
@@ -161,78 +366,127 @@ namespace M0.Game
                 joinWithPad ? InputDeviceKind.Gamepad : InputDeviceKind.KeyboardArrows,
                 joinWithPad ? freePad : -1);
             Debug.Log(joinWithPad
-                ? "[M3] Player 2 joined with gamepad index " + freePad
-                : "[M3] Player 2 joined with arrow keys");
+                ? "[M4] Player 2 joined with gamepad index " + freePad
+                : "[M4] Player 2 joined with arrow keys");
         }
+
+        // ---- frame ----------------------------------------------------------
 
         void Update()
         {
+            if (state == GameState.Menu)
+            {
+                MenuInput();
+                return;
+            }
+
+            resultsDelay = Mathf.Max(0f, resultsDelay - Time.unscaledDeltaTime);
+
+            if (state == GameState.Results)
+            {
+                if (resultsDelay <= 0f && InputRouter.ConfirmKeyPressed())
+                {
+                    ConfirmResults();
+                    return;
+                }
+
+                RenderWorld(true);
+                return;
+            }
+
             if (InputRouter.PauseKeyPressed() && pauseMenu != null)
             {
                 pauseMenu.Toggle();
             }
 
             bool paused = pauseMenu != null && pauseMenu.Paused;
-
             if (!paused)
             {
-                if (InputRouter.HelpKeyPressed() && hud != null)
-                {
-                    hud.ShowHelp = !hud.ShowHelp;
-                }
-
-                if (InputRouter.ArtQualityKeyPressed())
-                {
-                    ArtQuality next = ArtLibrary.Cycle();
-                    Debug.Log("[M3] Art quality -> " + next
-                              + "  loaded: " + ArtLibrary.LoadedFrames
-                              + "  missing: " + ArtLibrary.MissingFrames);
-                }
-
-                if (InputRouter.HurtTestKeyPressed())
-                {
-                    for (int i = 0; i < players.Count; i++)
-                    {
-                        world.HurtPlayer(players[i], 8f);
-                    }
-                }
-
-                TryJoin();
-
-                for (int i = 0; i < routers.Count; i++)
-                {
-                    snapshots[i] = routers[i].Sample(players[i].Pos);
-                }
-
-                world.TickRealTime(Time.deltaTime);
-
-                if (world.HitStop > 0f)
-                {
-                    // Kill hit stop: the fixed step is skipped, presentation keeps drawing.
-                    accumulator = 0f;
-                }
-                else
-                {
-                    accumulator += Mathf.Min(Time.deltaTime, 0.1f);
-                    int guard = 0;
-                    while (accumulator >= SimConst.Dt && guard < 6)
-                    {
-                        world.Tick(SimConst.Dt, snapshots);
-                        accumulator -= SimConst.Dt;
-                        guard++;
-                        tickCount++;
-                    }
-                }
-
+                StepSimulation();
                 ConsumeEvents();
             }
 
             alpha = Mathf.Clamp01(accumulator / SimConst.Dt);
-            world.ZoneName = LevelM3.ZoneAt(world.MaxPlayerX());
+            world.ZoneName = levelIndex == 2
+                ? LevelTwo.ZoneAt(world.MaxPlayerX())
+                : LevelOne.ZoneAt(world.MaxPlayerX());
 
+            RenderWorld(paused);
+
+            CheckStageClear();
+        }
+
+        void MenuInput()
+        {
+            int pick = InputRouter.LevelSelectKeyPressed();
+            if (pick == 1 || (pick == 2 && ProgressStore.StageTwoUnlocked))
+            {
+                StartLevel(pick);
+                return;
+            }
+
+            if (InputRouter.ConfirmKeyPressed())
+            {
+                StartLevel(1);
+            }
+        }
+
+        void StepSimulation()
+        {
+            if (InputRouter.HelpKeyPressed() && hud != null)
+            {
+                hud.ShowHelp = !hud.ShowHelp;
+            }
+
+            if (InputRouter.ArtQualityKeyPressed())
+            {
+                ArtQuality next = ArtLibrary.Cycle();
+                Debug.Log("[M4] Art quality -> " + next
+                          + "  loaded: " + ArtLibrary.LoadedFrames
+                          + "  missing: " + ArtLibrary.MissingFrames);
+            }
+
+            if (InputRouter.HurtTestKeyPressed())
+            {
+                for (int i = 0; i < players.Count; i++)
+                {
+                    world.HurtPlayer(players[i], 8f);
+                }
+            }
+
+            TryJoin();
+
+            for (int i = 0; i < routers.Count; i++)
+            {
+                snapshots[i] = routers[i].Sample(players[i].Pos);
+            }
+
+            world.TickRealTime(Time.deltaTime);
+
+            if (world.HitStop > 0f)
+            {
+                // Kill hit stop: the fixed step is skipped, presentation keeps drawing.
+                accumulator = 0f;
+            }
+            else
+            {
+                accumulator += Mathf.Min(Time.deltaTime, 0.1f);
+                int guard = 0;
+                while (accumulator >= SimConst.Dt && guard < 6)
+                {
+                    world.Tick(SimConst.Dt, snapshots);
+                    accumulator -= SimConst.Dt;
+                    guard++;
+                    tickCount++;
+                }
+            }
+        }
+
+        void RenderWorld(bool frozen)
+        {
             for (int i = 0; i < playerViews.Count; i++)
             {
-                playerViews[i].Render(alpha, paused ? 0f : Time.deltaTime);
+                playerViews[i].Render(alpha, frozen ? 0f : Time.deltaTime);
             }
 
             SyncEnemyViews();
@@ -241,7 +495,7 @@ namespace M0.Game
             {
                 if (pair.Value != null)
                 {
-                    pair.Value.Render(paused ? 0f : Time.deltaTime);
+                    pair.Value.Render(frozen ? 0f : Time.deltaTime);
                 }
             }
 
@@ -256,7 +510,7 @@ namespace M0.Game
             }
 
             pickupView.Render(world);
-            if (!paused)
+            if (!frozen)
             {
                 particles.Tick(Time.deltaTime);
             }
@@ -334,9 +588,10 @@ namespace M0.Game
                 return;
             }
 
-            bool paused = pauseMenu != null && pauseMenu.Paused;
-            cameraRig.Shake = world != null && !paused ? world.ShakeT : 0f;
-            bool bossFight = world != null && world.BossActive && !world.BossDefeated;
+            bool frozen = state != GameState.Playing || (pauseMenu != null && pauseMenu.Paused);
+            cameraRig.Shake = world != null && !frozen ? world.ShakeT : 0f;
+            bool bossFight = world != null && state == GameState.Playing
+                                              && world.BossActive && !world.BossDefeated;
             cameraRig.UpdateFollow(players, Time.deltaTime, alpha, bossFight);
 
             if (parallax != null && cameraRig.Cam != null)
