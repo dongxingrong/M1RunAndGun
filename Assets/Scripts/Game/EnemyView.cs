@@ -1,0 +1,232 @@
+using UnityEngine;
+using M0.Art;
+using M0.Sim;
+
+namespace M0.Game
+{
+    /// <summary>
+    /// Presentation for M2 enemies. Sprite frames come from the placeholder pipeline; if a frame is
+    /// missing the quad figure (faction colours + ink outline) is drawn instead. The collider size
+    /// never follows the visual size. Bosses hide the world-space bar (the HUD owns it) and show a
+    /// brass plate on their back so the weak spot is readable.
+    /// </summary>
+    public sealed class EnemyView : MonoBehaviour
+    {
+        const int BaseOrder = 2000;
+
+        SimEnemy model;
+        GameObject spriteRoot;
+        SpriteRenderer frame;
+
+        GameObject quadRoot;
+        SpriteRenderer body;
+        SpriteRenderer bodyInk;
+        SpriteRenderer head;
+        SpriteRenderer headInk;
+
+        SpriteRenderer hpBack;
+        SpriteRenderer hpFill;
+        SpriteRenderer weakSpot;
+
+        string action = "idle";
+        float animTime;
+        bool spriteMode;
+
+        public void Bind(SimEnemy enemy)
+        {
+            model = enemy;
+            transform.position = new Vector3(enemy.Pos.x, enemy.Pos.y, 0f);
+            BuildSprites();
+            BuildQuads();
+            BuildHealthBar();
+            BuildWeakSpot();
+        }
+
+        void BuildSprites()
+        {
+            spriteRoot = new GameObject("SpriteRig");
+            spriteRoot.transform.SetParent(transform, false);
+
+            GameObject go = new GameObject("Frame");
+            go.transform.SetParent(spriteRoot.transform, false);
+            frame = go.AddComponent<SpriteRenderer>();
+            frame.sprite = ArtLibrary.Char(model.ArtId, "idle", 0);
+        }
+
+        void BuildQuads()
+        {
+            quadRoot = new GameObject("QuadRig");
+            quadRoot.transform.SetParent(transform, false);
+
+            ArtSpec.Faction faction = ArtSpec.FactionOf(model.ArtId);
+            float h = ArtLibrary.VisualHeight(model.ArtId);
+            bool dog = model.ArtId == "dog";
+
+            if (dog)
+            {
+                bodyInk = SpriteFactory.CreateQuad(quadRoot.transform, "BodyInk", new Vector2(48f, 22f), ArtSpec.Ink, BaseOrder);
+                bodyInk.transform.localPosition = new Vector3(0f, 11f, 0f);
+                body = SpriteFactory.CreateQuad(quadRoot.transform, "Body", new Vector2(44f, 18f), faction.Base, BaseOrder + 1);
+                body.transform.localPosition = new Vector3(0f, 11f, 0f);
+                headInk = SpriteFactory.CreateQuad(quadRoot.transform, "HeadInk", new Vector2(20f, 18f), ArtSpec.Ink, BaseOrder + 2);
+                headInk.transform.localPosition = new Vector3(15f, 16f, 0f);
+                head = SpriteFactory.CreateQuad(quadRoot.transform, "Head", new Vector2(16f, 14f), faction.Base, BaseOrder + 3);
+                head.transform.localPosition = new Vector3(15f, 16f, 0f);
+            }
+            else
+            {
+                float w = Mathf.Max(12f, h * 0.40f);
+                bodyInk = SpriteFactory.CreateQuad(quadRoot.transform, "BodyInk", new Vector2(w + 4f, h * 0.62f + 4f), ArtSpec.Ink, BaseOrder);
+                bodyInk.transform.localPosition = new Vector3(0f, h * 0.33f, 0f);
+                body = SpriteFactory.CreateQuad(quadRoot.transform, "Body", new Vector2(w, h * 0.62f), faction.Base, BaseOrder + 1);
+                body.transform.localPosition = new Vector3(0f, h * 0.33f, 0f);
+                headInk = SpriteFactory.CreateQuad(quadRoot.transform, "HeadInk", new Vector2(w * 0.68f + 4f, h * 0.22f + 4f), ArtSpec.Ink, BaseOrder + 2);
+                headInk.transform.localPosition = new Vector3(0f, h * 0.80f, 0f);
+                head = SpriteFactory.CreateQuad(quadRoot.transform, "Head", new Vector2(w * 0.68f, h * 0.22f), faction.Light, BaseOrder + 3);
+                head.transform.localPosition = new Vector3(0f, h * 0.80f, 0f);
+            }
+        }
+
+        void BuildHealthBar()
+        {
+            float h = ArtLibrary.VisualHeight(model.ArtId);
+            float w = Mathf.Max(26f, model.Size.x + 12f);
+            hpBack = SpriteFactory.CreateQuad(transform, "HpBack", new Vector2(w, 5f), new Color(ArtSpec.Ink.r, ArtSpec.Ink.g, ArtSpec.Ink.b, 0.9f), BaseOrder + 20);
+            hpBack.transform.localPosition = new Vector3(0f, h + 12f, 0f);
+            hpFill = SpriteFactory.CreateQuad(transform, "HpFill", new Vector2(w - 1.6f, 3.4f), ArtSpec.Crimson, BaseOrder + 21);
+            hpFill.transform.localPosition = new Vector3(0f, h + 12f, 0f);
+
+            bool hideBar = model.IsBoss;
+            hpBack.gameObject.SetActive(!hideBar);
+            hpFill.gameObject.SetActive(!hideBar);
+        }
+
+        void BuildWeakSpot()
+        {
+            if (!model.IsBoss)
+            {
+                return;
+            }
+
+            weakSpot = SpriteFactory.CreateQuad(transform, "WeakSpot", new Vector2(7f, 13f), ArtSpec.Brass, BaseOrder + 3);
+            weakSpot.transform.localPosition = new Vector3(0f, 54f, 0f);
+        }
+
+        public void Render(float dt)
+        {
+            if (model == null)
+            {
+                return;
+            }
+
+            float shake = model.ShakeT > 0f ? Mathf.Sin(Time.time * 95f) * 0.9f : 0f;
+            transform.position = new Vector3(model.Pos.x + shake, model.Pos.y, 0f);
+
+            int order = BaseOrder - Mathf.RoundToInt(model.Pos.y * 10f);
+            Sprite clip = PickFrame(dt);
+            spriteMode = clip != null;
+
+            spriteRoot.SetActive(spriteMode);
+            quadRoot.SetActive(!spriteMode);
+
+            float alpha = 1f;
+            if (model.Dead && model.DeadT > 1.4f)
+            {
+                alpha = Mathf.Clamp01(1f - (model.DeadT - 1.4f) / 1.1f);
+            }
+
+            bool flash = model.HitFlash > 0f;
+
+            if (spriteMode)
+            {
+                frame.sprite = clip;
+                frame.sortingOrder = order;
+                frame.flipX = model.Facing < 0;
+                Color tint = flash ? ArtSpec.WhiteHot : Color.white;
+                tint.a = alpha;
+                frame.color = tint;
+            }
+            else
+            {
+                Color baseColor = flash ? ArtSpec.WhiteHot : ArtSpec.FactionOf(model.ArtId).Base;
+                Color headColor = flash ? ArtSpec.WhiteHot : ArtSpec.FactionOf(model.ArtId).Light;
+                baseColor.a = alpha;
+                headColor.a = alpha;
+                body.color = baseColor;
+                head.color = headColor;
+                body.sortingOrder = order + 1;
+                head.sortingOrder = order + 3;
+            }
+
+            float pct = Mathf.Clamp01(model.Hp / model.MaxHp);
+            float fullWidth = Mathf.Max(26f, model.Size.x + 12f) - 1.6f;
+            hpFill.transform.localScale = new Vector3(fullWidth * pct, 3.4f, 1f);
+            hpFill.transform.localPosition = new Vector3(-fullWidth * 0.5f * (1f - pct), ArtLibrary.VisualHeight(model.ArtId) + 12f, 0f);
+
+            if (weakSpot != null)
+            {
+                weakSpot.transform.localPosition = new Vector3(-model.Facing * 15f, 54f, 0f);
+                weakSpot.sortingOrder = order + 2;
+                weakSpot.color = model.BackHitT > 0f ? ArtSpec.WhiteHot : ArtSpec.Brass;
+            }
+        }
+
+        Sprite PickFrame(float dt)
+        {
+            string next;
+            if (model.Dead)
+            {
+                next = "death";
+            }
+            else if (model.IsBoss && model.StunT > 0f)
+            {
+                next = "roar";
+            }
+            else if (model.HitFlash > 0f)
+            {
+                next = "hurt";
+            }
+            else if (model.Kind == EnemyKind.Gunner && model.State == EnemyState.Aim)
+            {
+                next = "fire";
+            }
+            else if (model.Kind == EnemyKind.Hound)
+            {
+                next = Mathf.Abs(model.Vel.x) > 5f ? "run" : "idle";
+            }
+            else
+            {
+                next = Mathf.Abs(model.Vel.x) > 5f ? "walk" : "idle";
+            }
+
+            if (next != action)
+            {
+                action = next;
+                animTime = 0f;
+            }
+            else
+            {
+                animTime += dt;
+            }
+
+            int count = ArtLibrary.FrameCount(model.ArtId, action);
+            if (count <= 0)
+            {
+                return null;
+            }
+
+            float fps = ArtLibrary.ClipFps(model.ArtId, action);
+            int index = Mathf.FloorToInt(animTime * fps);
+            if (ArtLibrary.ClipLoops(model.ArtId, action))
+            {
+                index %= count;
+            }
+            else
+            {
+                index = Mathf.Min(index, count - 1);
+            }
+
+            return ArtLibrary.Char(model.ArtId, action, index);
+        }
+    }
+}
