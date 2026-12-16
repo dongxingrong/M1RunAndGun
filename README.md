@@ -1,6 +1,6 @@
-# M6 Run And Gun
+# M7 Run And Gun
 
-M6 在 M5 的完整战役之上做**正式美术替换**：第一批占位剪影换成按 `art-spec.md` 生产的正式帧（主角 51 帧、屠夫 Boss 30 帧、三种敌人 64 帧、特效 15 帧），玩法代码零改动。详见 §0。
+M7 在 M6 的正式美术批次之上做 **P2 补齐 + 运行时接入**：M6 已出但没接的特效 PNG 现在真正驱动 `BloodView` / `FxView` / `ParticleFx`；补上 4 个 128×64 武器挂件与主角 **8 方向射击躯干帧**；`spy` / `ijaspy` 从 PH 占位换成正式帧。角色 64u / Boss 96u 比例、碰撞盒、玩法数值一律未动。详见 §0。
 
 M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏物分级 / Boss 闸门 / 掉落 / 暂停重绑 / 程序化音效与粒子、M4 补上第二关与关卡流转之后，M5 收束成一条完整战役：
 
@@ -10,19 +10,137 @@ M1 的单场景斜坡原型，经过 M2 扩成连续关卡、M3 加入可破坏�
 - Boss 死亡 → **结局结算** → **滚动字幕** → 回主菜单；三关全部解锁，三关各自保存最快时间。
 - 主菜单可从三关中任选一关；双人、检查点、暂停与重绑、掉落、可破坏物在第三关全部可用。
 
-工程不依赖任何外部美术/音频素材：地面、平台、角色、敌人、枪口火焰、血迹、爆炸、UI 全部在运行时由代码绘制或合成。项目里没有 `.png`、`.wav`、`.unity` 场景文件，首次打开时由 Editor 脚本生成启动场景。
+音频仍然全部运行时合成；背景、平台、UI 面板仍由 `ArtDraw` 程序化绘制。角色与特效已改为读取 `Assets/Resources/Art/` 下的 PNG，缺图逐级回退 **Final → Placeholder(PH_) → Procedural**，删掉整个 `Art/` 目录游戏也能跑，只是回到 M5 的纯代码画面。
 
 - 引擎：Unity **6000.0.58f1**
 - 包：只依赖 **Cinemachine 2.9.7** 与 **Input System 1.7.0**（Universal RP 不启用）
 - 输入后端：Project Settings → Player → Active Input Handling = **Input System Package (New)**
 - 启动场景：`Assets/Scenes/M5_Boot.unity`（首次导入后自动生成，也可用菜单 `M5 > Setup Project` 重建）
-- 分支：`feature/m6-art-p1`
-- 基线：`origin/feature/m5-level3` @ `99fba60`（M6 美术分支从该提交新建，未改动玩法代码）
-- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库只落实其中 P1 的第一批资源
+- 分支：`feature/m7-art-p2`
+- 基线：`origin/feature/m6-art-p1` @ `46aff9e`（M7 从 M6 美术分支新建，玩法代码未改）
+- 美术规范：GGC-Art v1.0（`art-spec.md`），本仓库落实 P1 的第一批 + P2 的敌种 / 武器 / 特效接入
 
 ---
 
-## 0. M6 正式美术 P1（本次交付）
+## 0. M7 美术 P2（本次交付）
+
+三件事：**特效接运行时**、**武器挂件 + 8 方向躯干**、**剩余两种敌人换正式帧**。仍然是"文件驱动"：`ArtLibrary` 按规范路径加载，丢 PNG 进去即生效，代码只负责换算尺寸与选择帧。
+
+### 0.1 交付物
+
+| 内容 | 位置 | 数量 |
+| --- | --- | --- |
+| 新增正式角色帧 | `Assets/Resources/Art/Char/` | **68 张**（spy 22 + ijaspy 22 + 主角 fire_d* 24） |
+| 武器挂件 | `Assets/Resources/Art/Weapon/` | **4 张** 128×64 |
+| 运行时接入 | `ArtLibrary.cs` / `BloodView.cs` / `FxView.cs` / `ParticleFx.cs` / `PlayerView.cs` | 5 个脚本 |
+| 生成器（扩到 M7 资产） | `Tools/gen_final_art.py` | — |
+| 规格校验器（扩到武器 / 敌种 / 方向帧） | `Tools/verify_art_spec.py` | — |
+| 帧序预览（免开 Unity） | `Docs/ArtPreview/{spy,ijaspy}_frames.png`、`weapons.png`、`player_frames.png`（已含方向帧） | 3 张新增 |
+| 完整工程包 | `M7RunAndGun.zip` | — |
+
+### 0.2 特效接入运行时
+
+`ArtLibrary.Vfx(name)` 只读 `Assets/Resources/Art/VFX/`，pivot 居中、PPU 4；**没有 PH 版本**，所以只有 `Final` 档才加载，`Placeholder` / `Procedural` 档自动用回程序化画法。
+
+| 资源 | 使用点 | 回退 |
+| --- | --- | --- |
+| `vfx_blood_flash_00` | `BloodView` 命中白闪 | `ArtDraw.Disc()` + `#FFF6DC` |
+| `vfx_blood_splat_00` | `BloodView` 永久地面贴花（24 个 FIFO 池不变） | `ArtDraw.Splat()` |
+| `vfx_blood_pool_00` | `BloodView` 死亡血泊 | `ArtDraw.Pool()` |
+| `vfx_muzzle_00..02` | `ParticleFx` 枪口火焰（按寿命抽 3 帧） | `ArtDraw.Star()` |
+| `vfx_spark_00..02` | `FxView` 命中火花（按寿命抽 3 帧） | 白色圆片 |
+| `vfx_explosion_00..05` | `FxView` 油桶 / 爆炸（按寿命抽 6 帧，含油墨圈） | 墨色圆片 + 灯光色圆片 |
+| `weapon_molotov` | `FxView` 投掷中的燃烧瓶 | `ArtDraw.Molotov()` |
+
+尺寸换算：一个特效 cell 是 32×16/32 u（128 px / PPU 4），实际内容只占其中一段，因此视图用"内容尺寸常量"做除法，保证换成 PNG 后画面上的覆盖面积与 M6 程序化版本一致：
+
+```csharp
+// ArtLibrary.cs
+public const float VfxFlashU = 17.0f;     // 白闪
+public const float VfxSplatU = 27.0f;     // 血贴花
+public const float VfxPoolU  = 30.5f;     // 血泊
+public const float VfxMuzzleU = 24.0f;    // 枪口（第 0 帧，后两帧本来就更小）
+public const float VfxSparkU = 15.0f;     // 火花（第 0 帧）
+public const float VfxExplosionU = 31.5f; // 爆炸（第 5 帧）
+```
+
+`BloodView` / `FxView` / `ParticleFx` 监听 `ArtLibrary.QualityChanged`，**F3 切档时销毁并重建自己的池**，不需要重开关卡就能在 Final / Placeholder / Procedural 之间切换。
+
+### 0.3 武器挂件
+
+| 文件 | 游戏内 | 说明 |
+| --- | --- | --- |
+| `weapon_mauser.png` | 手枪 `MAUSER`（槽 1） | 长套筒 + 前置弹匣 + 黄铜拉机柄 |
+| `weapon_mp18.png` | 汤普森 `THOMPSON`（槽 2） | 木托 + 鼓形弹匣 + 前握把 |
+| `weapon_arisa.png` | 霰弹枪 `ARISAKA`（槽 3） | 长枪管 + 管状弹仓 + 木托与泵动护木 |
+| `weapon_molotov.png` | 燃烧瓶 | 玉绿瓶身 + 纸标签 + 灯火 |
+
+- 画布 **128×64**（32×16 u），PPU 4；三把枪的握把统一在画布 `(5.0, 4.6)`，所以 pivot 是 `(5/32, 4.6/16)`；燃烧瓶居中，pivot `(0.5, 0.5)`。
+- 挂点仍是 `hand_r = (±4, 34)`，随 `Aim` **连续角度**旋转（不锁 45°），`aim.x < 0` 时 `flipY`，因此向左射击枪身不倒置。
+- `ArtLibrary.WeaponPivot(id)` 与 `Assets/Editor/ArtImportRules.cs` 的导入 pivot 已对齐，覆盖 PNG 不需要改导入设置。
+
+### 0.4 8 方向射击躯干
+
+`ArtLibrary` 的玩家 clip 表新增 `fire_d0 … fire_d7`（每个 3 帧后坐，24 fps），命名仍是规范公式 `char_player_fire_d{N}_{nn}.png`：
+
+| clip | 方向 | clip | 方向 |
+| --- | --- | --- | --- |
+| `fire_d0` | 右 | `fire_d4` | 左 |
+| `fire_d1` | 右上 | `fire_d5` | 左下 |
+| `fire_d2` | 上 | `fire_d6` | 下 |
+| `fire_d3` | 左上 | `fire_d7` | 右下 |
+
+- `PlayerView` 用 `round(atan2(aim.y, aim.x) / 45°) mod 8` 选 clip，射击（`MuzzleT > 0`）时生效，其余动作不变。
+- **左半边方向在生成时就整体镜像**（头部、围巾、大衣一起翻），所以这 8 个 clip 不再叠加 `flipX`；其他 clip 仍按 `Facing` 翻转。
+- 躯干按 45° 一档，枪仍按精确角度旋转；找不到方向帧时自动回退旧 `fire`（3 帧胸口后坐），再回退 PH → Procedural。
+
+### 0.5 剩余敌人 spy / ijaspy
+
+| 单位 | 触发场景 | 帧数 | 画布 / 身高 | 辨识要点 |
+| --- | --- | --- | --- | --- |
+| `spy` 伪军间谍 | `EnemyKind.Knifer`（近战突进） | 22 | 320×320 / 56 u | 墨绿风衣 + 鸭舌帽压低 + 短刀，`fire` 是突刺 |
+| `ijaspy` 日军间谍 | `EnemyKind.EliteGunner`（精英枪手） | 22 | 320×320 / 58 u | 深绿制服 + **金色领章** + 步枪，比 `ija` 更暗 |
+
+两者帧表与 `puppet` / `ija` 完全一致（idle 4 / walk 6 / fire 3 / hurt 2 / death 5 / crouch 2），只换 PNG，`EnemyView` 与 `ArtId` 映射未改。
+
+### 0.6 校验结果
+
+```
+python3 Tools/verify_art_spec.py
+→ 234 files checked, 0 problem(s)
+```
+
+新增覆盖：spy / ijaspy 帧集合与身高（55.5 u / 57.2 u，规范 ±2 u）、`fire_d*` 24 帧齐全、4 个武器 128×64 + 全色板 + 闭合墨边 + 不被画布裁切、`weapon_molotov` 与 PH 同名同尺寸。
+
+C# 侧（沙箱无 Unity 编辑器，只能做有限编译校验）：
+
+- Roslyn 语法解析 **43 个 `.cs` → 0 error / 0 warning**；
+- `ArtSpec.cs` + `ArtLibrary.cs` 对 Unity API 桩做**语义编译 0 error / 0 warning**（覆盖新增的 `Vfx` / `WeaponPivot` / clip 表）；
+- `Models` / `SimConst` / 碰撞盒 / `VisualHeight` / `PivotOf` 均未改动，角色 64 u、Boss 96 u 比例不变。
+
+### 0.7 需要在 Unity 编辑器里目视确认
+
+1. **F3 → Final**，Console 的 `Art quality -> Final loaded: N missing: M` 中 `missing` 应为 0；进关卡后 `loaded` 随枪口/血/爆炸出现继续增长（VFX 是按需加载的）。切到 `Placeholder` 档时 `missing` 会显示 8，因为 8 个 `fire_d*` 方向帧没有对应 PH（预期行为，会自动回退旧 `fire`）。
+2. **特效尺寸**：血贴花、血泊、火花、爆炸换成 PNG 后与 M6 程序化版本对比，不应出现明显变大 / 变小；贴花上限仍是 24 个 FIFO。
+3. **血贴花颜色**：正式贴花用 `#8E1117`（比旧程序的 `#B01B1B` 暗），确认地面上不抢角色。
+4. **上 / 下瞄准**：枪挂在 `(4, 34)`、枪长 22 u，向上瞄准时枪管会穿过帽檐/脸部，向下会穿过大腿——这是固定挂点 + 长枪的几何结果（M6 的 PH 枪同样存在），确认观感可接受，或下一批把挂点改成"肩部 + 沿瞄准方向偏移"。
+5. **向左射击**：`fire_d4..d7` 是整体镜像帧，确认围巾、帽檐、大衣都在正确一侧，没有出现左右双层剪影。
+6. **武器对位**：三把枪的握把是否正好落在双手之间（pivot 是 5.0 / 4.6 u）；霰弹枪最长 26 u，确认不挡住脸；燃烧瓶投掷物的大小。
+7. **派系辨识**：`spy` vs `puppet`、`ijaspy` vs `ija` 在 25% 缩放下能否一眼区分（金领章是 ijaspy 唯一暖色点）；在 `#14100E` 与 `#256A67` 背景各截一张。
+8. **脚底与翻转**：spy / ijaspy 的 idle/death 脚底是否贴 y=318，左行 `flipX` 后帽子与刀是否正常。
+
+### 0.8 未达正式质量 / 仍保留占位
+
+- **画风**：生成器是程序化矢量风（胶囊拼装 + 3 阶平涂 + 墨边），不是手绘线稿；轮廓、比例、动作节奏符合规范，但衣褶、表情、布料抖动达不到手绘 C 档上限。仍属"可上线的正式占位"。
+- **上/下瞄准的枪管穿插**：见 §0.7 第 4 条，本轮不调挂点（会牵动全部帧的手部对位）。
+- **燃烧瓶没有手持状态**：`SimPlayer` 只有 `MolotovCd`，没有投掷前摇，所以 `weapon_molotov` 只用于**投掷中的瓶体**（`FxView`）与拾取物，不挂在手上。要手持得先给 sim 加 windup 状态（交互改动，未做）。
+- **8 方向只有射击躯干**：idle / walk / run 仍是单一朝向 + `flipX`，没有拆 8 套移动帧。
+- **P2 其余项未做**：9 套房间背景（P2-1）、狙击手 / 掷弹兵（P2-2）、标题 Logo（P2-3）、过场插画（P2-4）、奖励卡（P2-5）、雨雾预设（P2-6）；P1 的掩体图集（P1-6）与 UI 皮肤（P1-8）也仍未做。
+- **Boss 倒地帧仍占左右留白**：96 u 平躺接近内容区宽度，只保证不越出画布、不穿地。
+
+---
+
+## 0A. M6 正式美术 P1（上一批，已完成）
 
 把第一批占位美术（`Assets/Resources/Art/PH/`）替换为正式资源，全部遵循 `art-spec.md` 的尺寸、色板、线宽与命名规则。**只新增 PNG 与两个工具脚本，没有改任何运行时代码**：`ArtLibrary` 的最终档路径（`Assets/Resources/Art/Char/char_{unit}_{action}_{nn}.png`）本来就在，丢文件进去即可加载，缺图自动回退 `PH_`，再退 `Procedural`。
 
@@ -93,7 +211,7 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 0.5 验收结果
 
-`python3 Tools/verify_art_spec.py` → **162 files checked, 0 problem(s)**，退出码 0。逐项覆盖：
+`python3 Tools/verify_art_spec.py` → **162 files checked, 0 problem(s)**（M6 批次当时的数量；M7 扩到 234），退出码 0。逐项覆盖：
 
 - [x] 画布尺寸与 §3.1 一致（320×320 / 448×448 / 320×192 / 128×128）
 - [x] 每帧 alpha 只有 0 / 255，无羽化；每个不透明像素都是色板原色（无近似色、无渐变）
@@ -119,13 +237,13 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 0.7 未完成与已知限制
 
-按"时间只够一部分时优先主角和屠夫"的顺序，本批完成：主角 → 屠夫 → 三种敌人 → 特效出图。以下明确**未完成**：
+按"时间只够一部分时优先主角和屠夫"的顺序，本批完成：主角 → 屠夫 → 三种敌人 → 特效出图。以下明确**未完成**（前四条已在 M7 处理，保留原文作为批次记录）：
 
-- **特效未接运行时**：`BloodView` / `FxView` 仍走 `ArtDraw` 的程序化圆片与贴花，`Assets/Resources/Art/VFX/` 里的正式图已就绪但没有任何代码加载它们（接它要改 `BloodView`/`FxView` 的缩放与池化逻辑，与"尽量不改代码"冲突，留给下一批）。因此在 `Final` 档下，特效仍是程序化绘制，不是本批 PNG。
-- **武器挂件未重制**：`weapon_mauser/mp18/arisa/knife` 仍是 `PH_` 占位（P1-4）。
-- **P1 其余项未做**：3 套房间背景（P1-5）、掩体图集（P1-6）、UI 皮肤（P1-8）。
-- **其它敌种未重制**：`spy` / `ijaspy` 仍用 `PH_`（第一关实际只用 puppet / ija / dog，不影响第一关观感）。
-- **8 方向射击**没有拆成 8 套躯干帧：`ArtLibrary` 的 clip 表是固定的 51 帧，拆方向必须扩表（代码改动），本批按"同名同帧数"约束保持 3 帧后坐。
+- **特效未接运行时**：`BloodView` / `FxView` 仍走 `ArtDraw` 的程序化圆片与贴花，`Assets/Resources/Art/VFX/` 里的正式图已就绪但没有任何代码加载它们（接它要改 `BloodView`/`FxView` 的缩放与池化逻辑，与"尽量不改代码"冲突，留给下一批）。因此在 `Final` 档下，特效仍是程序化绘制，不是本批 PNG。**→ M7 §0.2 已接入。**
+- **武器挂件未重制**：`weapon_mauser/mp18/arisa/knife` 仍是 `PH_` 占位（P1-4）。**→ M7 §0.3 已出 mauser/mp18/arisa/molotov 正式图；`knife` 仍为 PH（spy 的刀画在躯干帧里，不需要挂件）。**
+- **P1 其余项未做**：3 套房间背景（P1-5）、掩体图集（P1-6）、UI 皮肤（P1-8）。**→ 仍未做。**
+- **其它敌种未重制**：`spy` / `ijaspy` 仍用 `PH_`（第一关实际只用 puppet / ija / dog，不影响第一关观感）。**→ M7 §0.5 已出正式帧。**
+- **8 方向射击**没有拆成 8 套躯干帧：`ArtLibrary` 的 clip 表是固定的 51 帧，拆方向必须扩表（代码改动），本批按"同名同帧数"约束保持 3 帧后坐。**→ M7 §0.4 已扩表为 75 帧（51 + 8×3）。**
 - **倒地帧会占用左右留白**：96 u 的 Boss 平躺时长度约等于内容区宽度，横向 32 px 留白无法完全保住；已保证不越出画布、不穿地。
 - 生成器是程序化矢量风（胶囊拼装 + 3 阶平涂 + 墨边），**不是手绘线稿**：轮廓、比例、动作节奏符合规范，但笔触细节（衣褶、面部表情、布料抖动）不如手绘细腻，属于"C 档可上线的正式占位"。
 
@@ -135,7 +253,7 @@ python3 Tools/verify_art_spec.py          # 规格校验，0 problem 才通过
 
 ### 1.1 打开工程
 
-1. 解压 `M5RunAndGun.zip`。
+1. 解压 `M7RunAndGun.zip`。
 2. Unity Hub → Add → 选择解压后的 `M5RunAndGun` 文件夹，用 6000.0.58f1 打开。
 3. 等首次导入结束。若当前是空场景，Editor 脚本会自动生成 `Assets/Scenes/M5_Boot.unity` 并加入 Build Settings；若没有自动生成，点菜单：
    - `M5 > Setup Project (scene + build settings)`
@@ -413,7 +531,7 @@ Assets/
       ArtLibrary.cs / ArtSpec.cs
 Tools/
   gen_placeholder_art.py        # 占位美术生成脚本（可选，工程本身不依赖）
-  gen_final_art.py              # M6：正式美术生成器（角色 145 帧 + 特效 15 帧 + 图集）
+  gen_final_art.py              # M7：正式美术生成器（角色 213 帧 + 武器 4 张 + 特效 15 帧 + 图集）
   verify_art_spec.py            # M6：资源规格校验（尺寸/pivot/色板/描边/帧序）
   preview_layout.py             # 关卡布局预览脚本
 ```
@@ -422,12 +540,12 @@ Tools/
 
 ## 8. 交付与提交
 
-- 分支：`feature/m6-art-p1`
-- 基线：`origin/feature/m5-level3` @ `99fba60`（M6 分支由该提交新建）
+- 分支：`feature/m7-art-p2`
+- 基线：`origin/feature/m6-art-p1` @ `46aff9e`（M7 分支由该提交新建）
 - 交付物：
-  - `M6RunAndGun.zip`（完整工程，含 M6 正式美术；不含 `Library/`、`Temp/`、`obj/`）
+  - `M7RunAndGun.zip`（完整工程，含 M6 + M7 美术；不含 `Library/`、`Temp/`、`obj/`）
   - 本 README
-  - `Assets/Resources/Art/Char/` 145 张角色帧 + `Assets/Resources/Art/VFX/` 15 帧与图集页
+  - `Assets/Resources/Art/Char/` **213 张角色帧**（M6 145 + M7 68）、`Assets/Resources/Art/VFX/` 15 帧与图集页、`Assets/Resources/Art/Weapon/` 4 张
   - `Tools/gen_final_art.py` / `Tools/verify_art_spec.py`（可复现、可复验）
-- 验收：`python3 Tools/verify_art_spec.py` → `162 files checked, 0 problem(s)`
+- 验收：`python3 Tools/verify_art_spec.py` → `234 files checked, 0 problem(s)`；C# Roslyn 语法解析 43 文件 0 error
 - 推送：见本次任务最终报告；若远端拒绝，会附上 `git push` 的原始错误，不反复重试。

@@ -143,7 +143,8 @@ namespace M0.Game
             {
                 frame.sprite = clip;
                 frame.sortingOrder = order;
-                frame.flipX = model.Facing < 0;
+                // 8-direction fire frames are generated pre-mirrored, every other clip uses flipX
+                frame.flipX = !action.StartsWith("fire_d") && model.Facing < 0;
                 marker.sortingOrder = order + 1;
                 marker.transform.localPosition = new Vector3(0f, ArtLibrary.VisualHeight("player") + 9f, 0f);
                 marker.enabled = !model.Downed && !model.Dead;
@@ -217,7 +218,27 @@ namespace M0.Game
                 index = Mathf.Min(index, count - 1);
             }
 
-            return ArtLibrary.Char("player", action, index);
+            Sprite clip = ArtLibrary.Char("player", action, index);
+            if (clip == null && action.StartsWith("fire_d"))
+            {
+                // no directional batch on disk: keep the 4-direction style recoil clip
+                clip = ArtLibrary.Char("player", "fire", index);
+            }
+
+            return clip;
+        }
+
+        /// <summary>Aim angle snapped to the 8 authored torso directions (0 = right, CCW).</summary>
+        int AimDir()
+        {
+            Vector2 aim = model.Aim;
+            if (aim.sqrMagnitude < 1e-4f)
+            {
+                return model.Facing < 0 ? 4 : 0;
+            }
+
+            int dir = Mathf.RoundToInt(Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg / 45f);
+            return ((dir % 8) + 8) % 8;
         }
 
         string PickAction()
@@ -244,7 +265,7 @@ namespace M0.Game
 
             if (model.MuzzleT > 0f)
             {
-                return "fire";
+                return "fire_d" + AimDir();
             }
 
             if (model.ReloadT > 0f)

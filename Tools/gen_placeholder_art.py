@@ -363,6 +363,9 @@ def draw_weapon(canvas, kind):
     if kind == "knife":
         shapes.append(("cap", 24.0, 30.0, 96.0, 26.0, 5.0))
         shapes.append(("cap", 16.0, 32.0, 32.0, 31.0, 7.0))
+    elif kind == "molotov":
+        shapes.append(("cap", 64.0, 20.0, 64.0, 42.0, 10.0))
+        shapes.append(("cap", 64.0, 42.0, 64.0, 52.0, 5.0))
     else:
         length = {"mauser": 62.0, "mp18": 78.0, "arisa": 92.0}[kind]
         shapes.append(("cap", 18.0, 30.0, 18.0 + length, 30.0, 6.0))
@@ -425,7 +428,7 @@ def main():
             write_png(os.path.join(ROOT, "PH_char_dog_%s_%02d.png" % (action, i)), canvas)
             made += 1
 
-    for kind in ("mauser", "mp18", "arisa", "knife"):
+    for kind in ("mauser", "mp18", "arisa", "knife", "molotov"):
         canvas = Canvas(128, 64)
         draw_weapon(canvas, kind)
         write_png(os.path.join(ROOT, "PH_weapon_%s.png" % kind), canvas)

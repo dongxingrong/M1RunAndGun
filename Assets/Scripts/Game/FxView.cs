@@ -29,6 +29,10 @@ namespace M0.Game
 
         Sprite disc;
         Sprite molotov;
+        Sprite[] sparkFrames;
+        Sprite[] blastFrames;
+        float sparkU = 1f;
+        float blastU = 1f;
 
         void EnsurePools()
         {
@@ -38,7 +42,28 @@ namespace M0.Game
             }
 
             disc = ArtDraw.Disc();
-            molotov = ArtDraw.Molotov();
+
+            // Final cells are optional: a null entry keeps the procedural disc for that effect.
+            Sprite finalMolotov = ArtLibrary.Weapon("molotov");
+            molotov = finalMolotov != null ? finalMolotov : ArtDraw.Molotov();
+
+            sparkFrames = new[]
+            {
+                ArtLibrary.Vfx("vfx_spark_00"),
+                ArtLibrary.Vfx("vfx_spark_01"),
+                ArtLibrary.Vfx("vfx_spark_02")
+            };
+            blastFrames = new[]
+            {
+                ArtLibrary.Vfx("vfx_explosion_00"),
+                ArtLibrary.Vfx("vfx_explosion_01"),
+                ArtLibrary.Vfx("vfx_explosion_02"),
+                ArtLibrary.Vfx("vfx_explosion_03"),
+                ArtLibrary.Vfx("vfx_explosion_04"),
+                ArtLibrary.Vfx("vfx_explosion_05")
+            };
+            sparkU = sparkFrames[0] != null ? ArtLibrary.VfxSparkU : 1f;
+            blastU = blastFrames[0] != null ? ArtLibrary.VfxExplosionU : 1f;
 
             tracers = new SpriteRenderer[MaxTracers];
             for (int i = 0; i < tracers.Length; i++)
@@ -101,6 +126,39 @@ namespace M0.Game
             return sr;
         }
 
+        void OnEnable()
+        {
+            ArtLibrary.QualityChanged += Rebuild;
+        }
+
+        void OnDisable()
+        {
+            ArtLibrary.QualityChanged -= Rebuild;
+        }
+
+        /// <summary>F3 tier switch: drop the cached cells so the next frame re-picks final or procedural.</summary>
+        void Rebuild()
+        {
+            if (tracers == null)
+            {
+                return;
+            }
+
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                Destroy(transform.GetChild(i).gameObject);
+            }
+
+            tracers = null;
+            sparks = null;
+            bullets = null;
+            bottles = null;
+            fireGlow = null;
+            fireCore = null;
+            blastInk = null;
+            blastCore = null;
+        }
+
         /// <summary>Hides every pooled renderer, used when the level is torn down.</summary>
         public void Clear()
         {
@@ -128,6 +186,18 @@ namespace M0.Game
                     views[i].gameObject.SetActive(false);
                 }
             }
+        }
+
+        /// <summary>Picks a painted cell by normalised lifetime, null when the batch has no cells.</summary>
+        static Sprite Frame(Sprite[] frames, float t)
+        {
+            if (frames == null)
+            {
+                return null;
+            }
+
+            int index = Mathf.Clamp(Mathf.FloorToInt(t * frames.Length), 0, frames.Length - 1);
+            return frames[index];
         }
 
         public void Render(SimWorld world)
@@ -179,10 +249,14 @@ namespace M0.Game
                 SpriteRenderer sr = sparks[i];
                 sr.gameObject.SetActive(true);
                 float t = Mathf.Clamp01(spark.Life / 0.18f);
+                Sprite painted = Frame(sparkFrames, 1f - t);
+                bool usePainted = painted != null;
+                sr.sprite = usePainted ? painted : disc;
                 sr.transform.position = new Vector3(spark.Pos.x, spark.Pos.y, 0f);
                 float size = Mathf.Max(3f, spark.Size) * (0.6f + (1f - t) * 0.8f);
-                sr.transform.localScale = new Vector3(size, size, 1f);
-                Color color = ArtSpec.WhiteHot;
+                float unit = usePainted ? sparkU : 1f;
+                sr.transform.localScale = new Vector3(size / unit, size / unit, 1f);
+                Color color = usePainted ? Color.white : ArtSpec.WhiteHot;
                 color.a = t;
                 sr.color = color;
             }
@@ -275,15 +349,27 @@ namespace M0.Game
                 float t = Mathf.Clamp01(blast.Age / blast.Life);
                 float radius = blast.Radius * (0.35f + 0.8f * t);
 
-                blastInk[i].transform.position = new Vector3(blast.Pos.x, blast.Pos.y, 0f);
-                blastInk[i].transform.localScale = new Vector3(radius * 2f + 6f, radius * 2f + 6f, 1f);
-                Color ink = ArtSpec.Ink;
-                ink.a = 0.7f * (1f - t);
-                blastInk[i].color = ink;
+                Sprite painted = Frame(blastFrames, t);
+                bool usePainted = painted != null;
+                blastInk[i].gameObject.SetActive(!usePainted);
+                blastCore[i].sprite = usePainted ? painted : disc;
+
+                if (!usePainted)
+                {
+                    blastInk[i].transform.position = new Vector3(blast.Pos.x, blast.Pos.y, 0f);
+                    blastInk[i].transform.localScale = new Vector3(radius * 2f + 6f, radius * 2f + 6f, 1f);
+                    Color ink = ArtSpec.Ink;
+                    ink.a = 0.7f * (1f - t);
+                    blastInk[i].color = ink;
+                }
 
                 blastCore[i].transform.position = new Vector3(blast.Pos.x, blast.Pos.y, 0f);
-                blastCore[i].transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
-                Color core = t < 0.35f ? ArtSpec.WhiteHot : ArtSpec.Lamp;
+                float unit = usePainted ? blastU : 1f;
+                float d = radius * 2f / unit;
+                blastCore[i].transform.localScale = new Vector3(d, d, 1f);
+                Color core = usePainted
+                    ? Color.white
+                    : (t < 0.35f ? ArtSpec.WhiteHot : ArtSpec.Lamp);
                 core.a = 0.9f * (1f - t);
                 blastCore[i].color = core;
             }

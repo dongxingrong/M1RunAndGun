@@ -57,6 +57,14 @@ namespace M0.Art
                 new Clip("walk", 8, 12f, true),
                 new Clip("run", 8, 12f, true),
                 new Clip("fire", 3, 24f, false),
+                new Clip("fire_d0", 3, 24f, false),
+                new Clip("fire_d1", 3, 24f, false),
+                new Clip("fire_d2", 3, 24f, false),
+                new Clip("fire_d3", 3, 24f, false),
+                new Clip("fire_d4", 3, 24f, false),
+                new Clip("fire_d5", 3, 24f, false),
+                new Clip("fire_d6", 3, 24f, false),
+                new Clip("fire_d7", 3, 24f, false),
                 new Clip("reload", 4, 12f, false),
                 new Clip("crouch", 2, 8f, true),
                 new Clip("hurt", 2, 12f, false),
@@ -263,7 +271,70 @@ namespace M0.Art
             }
 
             string name = "weapon_" + weaponId;
-            return Load(name, "Weapon", "PH_" + name);
+            Sprite sprite = Load(name, "Weapon", "PH_" + name);
+            return sprite;
+        }
+
+        /// <summary>Weapon grip in canvas space: (5.0, 4.6) of a 32 x 16 u sheet, bottles centred.</summary>
+        public static Vector2 WeaponPivot(string weaponId)
+        {
+            if (weaponId == "molotov")
+            {
+                return new Vector2(0.5f, 0.5f);
+            }
+
+            return new Vector2(5f / 32f, 4.6f / 16f);
+        }
+
+        // ---- VFX (spec 3.3 page D, 128 px cells, runtime pivot centre) --------
+        // Content span of each painted cell in design units; the views divide the wanted world
+        // size by it so a painted frame and the procedural disc cover the same area.
+        public const float VfxFlashU = 17.0f;
+        public const float VfxSplatU = 27.0f;
+        public const float VfxPoolU = 30.5f;
+        public const float VfxMuzzleU = 24.0f;
+        public const float VfxSparkU = 15.0f;
+        public const float VfxExplosionU = 31.5f;
+
+        /// <summary>
+        /// Final-only VFX cell. There is no placeholder counterpart: a null result keeps the
+        /// procedural disc/spat pipeline of BloodView / FxView / ParticleFx alive.
+        /// </summary>
+        public static Sprite Vfx(string name)
+        {
+            if (quality != ArtQuality.Final)
+            {
+                return null;
+            }
+
+            string path = "Art/VFX/" + name;
+            Sprite cached;
+            if (cache.TryGetValue(path, out cached))
+            {
+                return cached;
+            }
+
+            Texture2D texture = LoadTexture(path);
+            Sprite sprite = null;
+            if (texture != null)
+            {
+                sprite = Sprite.Create(
+                    texture,
+                    new Rect(0f, 0f, texture.width, texture.height),
+                    new Vector2(0.5f, 0.5f),
+                    ArtSpec.PPU,
+                    0u,
+                    SpriteMeshType.FullRect);
+                sprite.name = name;
+                LoadedFrames++;
+            }
+            else
+            {
+                MissingFrames++;
+            }
+
+            cache[path] = sprite;
+            return sprite;
         }
 
         /// <summary>Final first, placeholder second, null last (the view then keeps drawing quads).</summary>
@@ -303,7 +374,9 @@ namespace M0.Art
             {
                 string trimmed = name.StartsWith("PH_") ? name.Substring(3) : name;
                 bool isWeapon = trimmed.StartsWith("weapon_");
-                Vector2 pivot = isWeapon ? new Vector2(0.172f, 0.328f) : PivotOf(UnitOf(name));
+                Vector2 pivot = isWeapon
+                    ? WeaponPivot(trimmed.Substring(7))
+                    : PivotOf(UnitOf(name));
                 sprite = Sprite.Create(
                     texture,
                     new Rect(0f, 0f, texture.width, texture.height),

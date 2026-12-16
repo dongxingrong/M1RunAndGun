@@ -54,21 +54,28 @@ for _k, _v in PALETTE.items():
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 CHAR_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Char")
 VFX_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "VFX")
+WEAPON_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "Weapon")
 PH_DIR = os.path.join(ROOT, "Assets", "Resources", "Art", "PH")
 
 # mirrors Assets/Scripts/Art/ArtLibrary.cs
 CLIPS = {
     "player": [("idle", 8), ("walk", 8), ("run", 8), ("fire", 3), ("reload", 4),
-               ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)],
+               ("crouch", 2), ("hurt", 2), ("death", 8), ("climb", 4), ("hang", 2), ("dash", 2)]
+              + [("fire_d%d" % d, 3) for d in range(8)],
     "boss": [("idle", 6), ("walk", 6), ("fire", 4), ("hurt", 2), ("death", 8), ("roar", 4)],
     "puppet": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
+    "spy": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
     "ija": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
+    "ijaspy": [("idle", 4), ("walk", 6), ("fire", 3), ("hurt", 2), ("death", 5), ("crouch", 2)],
     "dog": [("idle", 4), ("run", 8), ("hurt", 2), ("death", 4), ("jump", 2)],
 }
 
-CANVAS = {"player": (320, 320), "puppet": (320, 320), "ija": (320, 320),
-          "boss": (448, 448), "dog": (320, 192)}
-HEIGHT_U = {"player": 64.0, "puppet": 56.0, "ija": 58.0, "boss": 96.0, "dog": 26.0}
+CANVAS = {"player": (320, 320), "puppet": (320, 320), "spy": (320, 320), "ija": (320, 320),
+          "ijaspy": (320, 320), "boss": (448, 448), "dog": (320, 192)}
+HEIGHT_U = {"player": 64.0, "puppet": 56.0, "spy": 56.0, "ija": 58.0, "ijaspy": 58.0,
+            "boss": 96.0, "dog": 26.0}
+
+WEAPONS = ["weapon_mauser", "weapon_mp18", "weapon_arisa", "weapon_molotov"]
 
 VFX_FRAMES = (["vfx_blood_flash_00", "vfx_blood_splat_00", "vfx_blood_pool_00"]
               + ["vfx_muzzle_%02d" % i for i in range(3)]
@@ -277,6 +284,56 @@ def check_vfx(path):
     return problems
 
 
+def check_weapon(path):
+    """128 x 64 attachment: binary alpha, palette only, ink contour closed, nothing clipped."""
+    problems = []
+    w, h, px = read_png(path)
+    if (w, h) != (128, 64):
+        problems.append("canvas %dx%d != 128x64" % (w, h))
+        return problems, None
+    bad = set()
+    xs = []
+    ys = []
+    for y in range(h):
+        for x in range(w):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            if px[i + 3] != 255:
+                problems.append("semi transparent pixel")
+                return problems, None
+            c = (px[i], px[i + 1], px[i + 2])
+            if c not in PALETTE_NAMES:
+                bad.add(c)
+            xs.append(x)
+            ys.append(y)
+    if bad:
+        problems.append("%d off-palette colours e.g. %s" % (len(bad), sorted(bad)[:3]))
+    if not xs:
+        problems.append("empty weapon")
+        return problems, None
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    if x0 <= 0 or y0 <= 0 or x1 >= w - 1 or y1 >= h - 1:
+        problems.append("ink contour touches the canvas edge (x %d..%d, y %d..%d)" % (x0, x1, y0, y1))
+    open_edges = 0
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            i = (y * w + x) * 4
+            if not px[i + 3]:
+                continue
+            for (dx, dy) in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                inside = 0 <= nx < w and 0 <= ny < h
+                if inside and px[(ny * w + nx) * 4 + 3]:
+                    continue
+                if (px[i], px[i + 1], px[i + 2]) != INK:
+                    open_edges += 1
+                break
+    if open_edges:
+        problems.append("%d silhouette boundary pixels are not ink" % open_edges)
+    return problems, (x0, y0, x1, y1)
+
+
 def main(argv):
     strict = "--strict" in argv
     failures = 0
@@ -347,7 +404,16 @@ def main(argv):
             failures += 1
             print("%-22s FAIL %s" % (name, "; ".join(problems)))
         else:
-            print("%-22s ok" % name)
+            w, h, px = read_png(path)
+            xs = []
+            ys = []
+            for y in range(h):
+                for x in range(w):
+                    if px[(y * w + x) * 4 + 3]:
+                        xs.append(x)
+                        ys.append(y)
+            span = max(max(xs) - min(xs) + 1, max(ys) - min(ys) + 1) / PPU
+            print("%-22s ok  content %.1f u" % (name, span))
     atlas = os.path.join(VFX_DIR, "vfx_atlas_00.png")
     if os.path.exists(atlas):
         w, h, _ = read_png(atlas)
@@ -366,6 +432,22 @@ def main(argv):
         checked += 1
 
     print("")
+    print("== weapon attachments ==")
+    for name in WEAPONS:
+        path = os.path.join(WEAPON_DIR, name + ".png")
+        if not os.path.exists(path):
+            print("%-16s MISSING" % name)
+            failures += 1
+            continue
+        checked += 1
+        problems, bbox = check_weapon(path)
+        if problems:
+            failures += 1
+            print("%-16s FAIL %s" % (name, "; ".join(problems)))
+        else:
+            print("%-16s ok  content x %d..%d  y %d..%d" % (name, bbox[0], bbox[2], bbox[1], bbox[3]))
+
+    print("")
     print("== placeholder parity (same canvas, same pivot, same names) ==")
     pairs = 0
     for unit, table in CLIPS.items():
@@ -381,6 +463,16 @@ def main(argv):
                     failures += 1
                     print("%-26s size mismatch PH %dx%d vs final %dx%d" % (name, pw, phh, fw, fh))
                 pairs += 1
+    for name in WEAPONS:
+        ph = os.path.join(PH_DIR, "PH_" + name + ".png")
+        if not os.path.exists(ph):
+            continue
+        pw, phh, _ = read_png(ph)
+        fw, fh, _ = read_png(os.path.join(WEAPON_DIR, name + ".png"))
+        if (pw, phh) != (fw, fh):
+            failures += 1
+            print("%-26s size mismatch PH %dx%d vs final %dx%d" % (name, pw, phh, fw, fh))
+        pairs += 1
     print("%d name/size pairs identical to PH" % pairs)
 
     print("")
