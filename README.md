@@ -1,6 +1,8 @@
 # M12 Run And Gun
 
-上海 1937，横版跑射。三关连续战役、双人本地合作、三场 Boss 战、程序化美术 / 音频 / UI 全部在运行时生成，工程零外部素材依赖。
+上海 1937，横版跑射。三关连续战役、三场 Boss 战、程序化美术 / 音频 / UI 全部在运行时生成，工程零外部素材依赖。
+
+> **当前版本为单人**：双人本地合作（P2 加入、倒地/救援、双人结算、敌人双人缩放）暂时隐藏，代码完整保留在开关 `SimConst.CoopEnabled = false` 之后，恢复到双人只需把该常量改回 `true`（详见 §0.9）。
 
 本 README 是 **M12 最终交付版**：包含工程结构、打开 / 运行 / 构建步骤、性能与 GC 审计结论，以及区分「离线已验证」和「必须在 Unity 编辑器里确认」的完整验收清单。
 
@@ -31,7 +33,7 @@
 | 全局调试键 | `Assets/Scripts/Game/GameRoot.cs` | F1 / F3 / F4 从固定步移到 `Update`，菜单 / 结算 / 字幕 / 暂停都能用 |
 | 构建设置不变式 | `Assets/Editor/M5ProjectSetup.cs` | 启动场景强制第一位、启用、去重 |
 | 打包命名 | `Assets/Editor/M10BuildWindows.cs` + `ProjectSettings.asset` | `M12 Run And Gun` / `M12RunAndGun.exe` / `1.2.0` |
-| 离线冒烟脚本 | `Tools/verify_smoke.py` | 165 条静态断言，覆盖三关、战役流转、双人、Boss、存档、设置、字体回退、F3 三档、GC 守卫、构建设置 |
+| 离线冒烟脚本 | `Tools/verify_smoke.py` | 292 条静态断言，覆盖三关、战役流转、单人收敛、Boss、存档、设置、字体回退、F3 三档、GC 守卫、构建设置、输入直读与特效单位 |
 | UI 版式校验 | `Tools/verify_ui_layout.py` | 新增 F1 面板矩形，15 个 HUD 元素无重叠 |
 | 完整工程包 | `M12RunAndGun.zip` | 不含 `Library/`、`Temp/`、`obj/`、`Builds/`、历史 zip |
 
@@ -154,6 +156,21 @@ python3 Tools/verify_aim_grip.py
 
 **如果重打包后键盘仍然无效**，请提供：① 新 Player.log（应含 `[M12] input: ...` 一行，能直接看到 `keyboard=...`、`keyboardEnabled=`、`background=`、`focused=`、`screen=`）；② 是否出现 `[M12] Keyboard.current is NULL` 或 `falling back to raw key polling` 警告；③ 件（A/D）之外 `Space`、`R`、`1/2/3` 是否同样无反应；④ 用鼠标点一次窗口标题栏再按键是否恢复。
 
+### 0.9 输入直读、鼠标连续瞄准、双人隐藏（M12.2）
+
+新的 macOS 反馈：键盘仍完全无响应（但 `F1` 能收起帮助条、`F3` 能切到 Final，说明**原始按键事件能到，只是 Input System 的 action 层拿不到键盘控制**，与上一轮推断一致）；同时鼠标开火只有水平 / 垂直 / 45° 共 8 个方向。本轮改动：
+
+| 项 | 之前 | 现在 |
+| --- | --- | --- |
+| 键盘来源 | `InputBindings.KeyMove.ReadValue<float>()` 等 action 读数 | **主路径直接读 `Keyboard.current`**；`InputBindings.KeySet` 在每次重绑 / 覆盖变化后把绑定路径解析成 `Key`（`effectivePath` → `Key`），所以重绑仍然生效；解析失败时逐键回落到默认 `A/D/Space/Shift/Ctrl/J/R/G/1/2/3/Q/E` |
+| 键盘为空 | 只写一条警告 | 仍写一条 `[M12] Keyboard.current is NULL` 警告，鼠标瞄准 + 开火继续可用 |
+| 诊断 | 启动一行后端报告 | 另加 **每秒一行** `[M12] keys: a=… d=… space=… shift=… ctrl=… r=… g=… j=… move=… bound=…/…/… any=… focused=…`（`InputRouter.KeyboardLog = false` 可关） |
+| 鼠标瞄准 | `s.Aim = SimConst.Snap8(lastAim)`，模拟层 `SimPlayer` 再 `Snap8` 一次 | 屏幕坐标 → 世界坐标得到连续方向，`InputSnapshot.SnapAim = false`，`SimPlayer` 不再吸附；子弹严格沿光标方向。手柄 / 方向键仍 `SnapAim = true`（保留 45° 吸附） |
+| 角色朝向帧 | 8 向 | 不变：`PlayerView.AimDir()` 仍按最近 45° 选 8 向躯干帧 |
+| 双人 | 默认可用 | `SimConst.CoopEnabled = false`：不生成 P2、无加入横幅 / F2、无 P2 面板与倒计时、结算无双人状态、敌人血量与伤害缩放归 1.0、P1 死亡直接检查点重生、设置页无 GAMEPAD 页签。双人代码全部保留在开关后 |
+
+上一轮修复的两项（`ConfigureForStandalone` + `[M12] input:` 启动报告、Final 默认档位、VFX 单位归一）继续保留。截图显示的是 **Final 美术**（砖墙 / 角色 / 雨都是画好的 PNG），而 Final 是 M12.1（`36a816c`）才改成默认的，所以**这一版包含 `36a816c`**；但截图里没有 F1 PERF 面板是因为 `Hud.ShowHelp` 默认即为折叠态（`F1  HELP`），不代表包是旧的。请以新包 Player.log 里的 `[M12] input:` 与 `[M12] keys:` 两行做最终确认。
+
 ---
 
 ## 1. 快速开始
@@ -172,7 +189,7 @@ python3 Tools/verify_aim_grip.py
 
 ```bash
 python3 Tools/verify_cs.py        # 括号 / #if / Type.Member / ui_* 与 story_* 字面量 / 字体
-python3 Tools/verify_smoke.py     # 165 条验收断言（三关 / 流转 / 双人 / Boss / 存档 / 设置 / 字体 / F3 / GC 守卫 / 构建设置）
+python3 Tools/verify_smoke.py     # 292 条验收断言（三关 / 流转 / 单人收敛 / Boss / 存档 / 设置 / 字体 / F3 / GC 守卫 / 构建设置）
 python3 Tools/verify_ui_layout.py # HUD 安全边 / 重叠 / 闷键区 / 9 u 字号下限
 python3 Tools/verify_art_spec.py  # 349 个资源的尺寸 / 二值 alpha / 色板 / 描边 / 帧序
 python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
@@ -214,7 +231,9 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 | 菜单返回 | `Esc` / 手柄 B |
 | 设置页 | `↑/↓` 选行，`←/→` 或 `A/D` 调整 |
 
-### 2.2 P2 手柄 / 键盘方向键
+### 2.2 P2 手柄 / 键盘方向键（当前隐藏）
+
+> 单人版不出现任何 P2 入口：`F2` / 手柄 `Start` 无效，HUD 无 P2 面板与加入横幅，结算无 P2 列，设置页无 GAMEPAD 键位页签。下面这段在 `SimConst.CoopEnabled = true` 后恢复。
 
 `F2` 或任意手柄 `Start` / `A` 加入，中途也能加入。移动 = 左摇杆 / `←→`；瞄准 = 右摇杆 / `↑↓`；射击 = RT / `Enter`；跳跃 = A / `Right Shift`；冲刺 = B / `Right Ctrl`；翻滚 = X / `/`；燃烧瓶 = Y / 小键盘 `.`；装填 = 十字键下 / 小键盘 `0`；上一把 / 下一把 = LB / RB。
 
@@ -223,7 +242,7 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 | 键 | 作用 |
 | --- | --- |
 | `F1` | 操作帮助 + **性能面板** 开 / 关 |
-| `F2` | P2 加入 |
+| `F2` | P2 加入（单人版无效，见 §0.9） |
 | `F3` | 美术精度三档循环：Placeholder → Final → Procedural → Placeholder |
 | `F4` | 自伤测试受击放射线（仅游戏中、未暂停） |
 
@@ -278,12 +297,14 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 - [ ] 重装枪手：正面装甲减伤、绕后增伤，0.5 s 前摇后五连发
 - [ ] Boss 战镜头拉远 1.1× 时左右不露出关卡外
 
-**D. 双人**
+**D. 单人收敛（双人隐藏）**
 
-- [ ] P2 按 `F2` 或手柄加入；两名玩家血条、武器槽、弹药互不串
-- [ ] P2 倒下显示 `P1/P2 DOWN` 倒计时 + 救援进度；救援成功后恢复
-- [ ] 双人时敌人血量 / 伤害加成生效；结算页显示 `2 PLAYERS ... DEATHS`
-- [ ] 双人改键后对 P2 生效；`RESET BINDS` 恢复默认
+- [ ] 全程不出现 `PLAYER 2 - F2 OR PAD START` 横幅；按 `F2`、手柄 `Start` 均无加入
+- [ ] HUD 只有 P1 面板；结算页无 `SOLO RUN` / `2 PLAYERS` 行
+- [ ] 敌人血量 / 伤害无双人加成（首关杂兵 100% 血量、1.0 伤害倍率）
+- [ ] P1 死亡直接进 `RESPAWN` 倒计时并在检查点复活，不出现 26 s 倒地 / 救援倒计时
+- [ ] 设置 → 键位页只有 `KEYBOARD + MOUSE`，无 `GAMEPAD` 页签；`RESET BINDS` 仍在
+- [ ] 把 `SimConst.CoopEnabled` 改回 `true` 重编译后，上一条 P2 双人流程仍完整可用（确认开关没有写死）
 
 **E. 存档与设置**
 

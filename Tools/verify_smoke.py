@@ -383,14 +383,71 @@ def check_macos_hotfix():
     ok("InputSettings.BackgroundBehavior.IgnoreFocus" in router,
        "the Input System still disables devices when the window loses focus")
     ok("[M12] input: new Input System" in router, "builds no longer log the input backend")
-    ok("void ProbeActionLayer(Keyboard kb, InputSnapshot s)" in router,
-       "the dead-action watchdog is missing")
-    ok("InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)" in router,
-       "the raw keyboard fallback is missing")
-    ok("rawKeyboard" in router and "loggedRawFallback" in router, "the fallback state is missing")
+    ok("InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)" not in router,
+       "the router still gates keyboard input on the action layer")
+    ok("InputBindings.KeySet keys = InputBindings.Keys;" in router,
+       "the keyboard main path does not read the resolved Key table")
+    ok("static bool Held(Keyboard kb, Key key)" in router
+       and "static bool Down(Keyboard kb, Key key)" in router,
+       "the direct Keyboard.current readers are missing")
+    ok("void LogRawKeyboard(Keyboard kb, InputBindings.KeySet keys, float moveX)" in router,
+       "the per-second raw keyboard diagnostic is missing")
+    ok("[M12] keys: a=" in router, "the diagnostic line does not print key states")
+    ok("Keyboard.current is NULL" in router, "the missing-keyboard warning is gone")
     root = read("Assets/Scripts/Game/GameRoot.cs")
     ok("InputRouter.ConfigureForStandalone();" in root,
        "GameRoot does not configure the input backend at boot")
+
+    bindings = read("Assets/Scripts/Game/InputBindings.cs")
+    ok("public struct KeySet" in bindings, "the resolved key table is missing")
+    ok("Key.Resolve" not in bindings and "static Key Resolve(InputAction action" in bindings,
+       "bindings are not resolved to keys")
+    ok("binding.effectivePath" in bindings, "rebinds are not honoured by the key table")
+    ok("public static void MarkKeysDirty()" in bindings, "rebind changes do not refresh keys")
+    ok(bindings.count("MarkKeysDirty();") >= 3,
+       "not every rebind / override path refreshes the key table")
+
+    snap = read("Assets/Scripts/Core/InputSnapshot.cs")
+    ok("public bool SnapAim;" in snap, "InputSnapshot has no SnapAim flag")
+    player = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;" in player,
+       "solo mouse aim is still snapped to 8 directions in the simulation")
+    ok("s.SnapAim = true;" in router, "digital aim no longer requests the 45 degree wheel")
+
+
+def check_coop_hidden():
+    """M12.2: co-op (P2) is hidden behind one switch; solo flow must stay intact."""
+    sim = read("Assets/Scripts/Core/SimConst.cs")
+    ok("public const bool CoopEnabled = false;" in sim,
+       "co-op is not behind a single off switch")
+
+    world = read("Assets/Scripts/Core/SimWorld.cs")
+    ok("SimConst.CoopEnabled && activeCount > 0" in world,
+       "solo death can still enter the downed / rescue flow")
+    ok("SimConst.CoopEnabled ? 1f + 0.35f * Mathf.Max(0, Players.Count - 1) : 1f" in world,
+       "enemy HP still uses the co-op 1.35x scaling")
+    ok("? 1f + 0.2f * Mathf.Max(0, Players.Count - 1)" in world,
+       "enemy damage still uses the co-op 1.2x scaling")
+
+    root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("if (!SimConst.CoopEnabled || players.Count >= 2)" in root,
+       "P2 can still join while co-op is hidden")
+
+    hud = read("Assets/Scripts/Game/Hud.cs")
+    ok("if (!SimConst.CoopEnabled\n                || Root.Players.Count >= 2" in hud,
+       "the PLAYER 2 join banner is still shown")
+    ok("int panelCount = SimConst.CoopEnabled ? Root.Players.Count : Mathf.Min(1, Root.Players.Count);" in hud,
+       "a second player panel can still be drawn")
+    ok("string coop = null;" in hud and "if (coop != null)" in hud,
+       "the results page co-op status line is not gated behind the null check")
+    ok("SimConst.CoopEnabled\n                    ? \"P2  F2 JOIN" in hud,
+       "the help strip still advertises P2")
+
+    settings = read("Assets/Scripts/Game/SettingsPanel.cs")
+    ok("if (SimConst.CoopEnabled" in settings and "GAMEPAD" in settings,
+       "the gamepad rebind page is not gated")
+    ok("if (!SimConst.CoopEnabled && profile != BindingProfile.Keyboard)" in settings,
+       "the gamepad rebind page can still be selected")
 
 
 def main():
@@ -407,6 +464,7 @@ def main():
     check_input()
     check_ui_types()
     check_macos_hotfix()
+    check_coop_hidden()
 
     print("offline smoke checks: %d" % checks)
     if problems:

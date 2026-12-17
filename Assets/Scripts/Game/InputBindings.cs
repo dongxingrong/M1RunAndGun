@@ -130,7 +130,7 @@ namespace M0.Game
                 return fallback;
             }
 
-            List<InputBinding> bindings = action.bindings;
+            var bindings = action.bindings;
             for (int i = 0; i < bindings.Count; i++)
             {
                 InputBinding binding = bindings[i];
@@ -165,7 +165,7 @@ namespace M0.Game
             string name = slash >= 0 ? path.Substring(slash + 1) : path;
             if (name.Length == 1 && name[0] >= '0' && name[0] <= '9')
             {
-                return Key.Digit0 + (name[0] - '0');
+                return (Key)((int)Key.Digit0 + (name[0] - '0'));
             }
 
             Key key;

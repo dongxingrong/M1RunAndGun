@@ -14,6 +14,13 @@ namespace M0.Sim
         public const float TickRate = 60f;
         public const float Dt = 1f / TickRate;
 
+        /// <summary>
+        /// Build scope switch. Co-op (P2 join, downed/rescue, co-op HUD, results column and the
+        /// enemy HP / damage scaling) is hidden for the current single player milestone; the code
+        /// stays behind this one flag, so restoring P2 means flipping it back to true.
+        /// </summary>
+        public const bool CoopEnabled = false;
+
         // Run
         public const float MoveSpeed = 162f / PixelsPerUnit;
         public const float GroundAccel = 2600f / PixelsPerUnit;

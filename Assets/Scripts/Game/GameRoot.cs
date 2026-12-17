@@ -460,7 +460,8 @@ namespace M0.Game
 
         void TryJoin()
         {
-            if (players.Count >= 2)
+            // Co-op is hidden (SimConst.CoopEnabled): no F2 / pad-start join until it is turned on.
+            if (!SimConst.CoopEnabled || players.Count >= 2)
             {
                 return;
             }

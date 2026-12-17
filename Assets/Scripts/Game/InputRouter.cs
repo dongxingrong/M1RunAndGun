@@ -27,15 +27,11 @@ namespace M0.Game
         Vector2 lastAim = Vector2.right;
 #if ENABLE_INPUT_SYSTEM
         bool aimLocked;
-
-        // M12 hotfix: on the macOS standalone the Runtime Input System action layer received the
-        // mouse but no keyboard control at all ("keyboard dead, mouse fine"). The action map stays
-        // the primary source of truth (it carries the rebinds); these fields let the router notice
-        // that physically held keys are invisible to it and fall back to raw key polling.
-        bool rawKeyboard;
-        float rawProbe;
-        static bool loggedRawFallback;
+        float logT;
         static bool loggedMissingKeyboard;
+
+        /// <summary>Set false to silence the per-second [M12] keys line.</summary>
+        public static bool KeyboardLog = true;
 #endif
 
         /// <summary>
@@ -300,6 +296,7 @@ namespace M0.Game
             if (kb == null)
             {
                 s.Aim = SimConst.Snap8(lastAim);
+                s.SnapAim = true;
                 return s;
             }
 
@@ -355,6 +352,7 @@ namespace M0.Game
             }
 
             s.Aim = SimConst.Snap8(lastAim);
+            s.SnapAim = true;
             return s;
         }
 
@@ -365,6 +363,7 @@ namespace M0.Game
             if (pad == null)
             {
                 s.Aim = SimConst.Snap8(lastAim);
+                s.SnapAim = true;
                 return s;
             }
 
@@ -400,6 +399,7 @@ namespace M0.Game
             }
 
             s.Aim = SimConst.Snap8(lastAim);
+            s.SnapAim = true;
             return s;
         }
 
@@ -730,7 +730,8 @@ namespace M0.Game
                 }
             }
 
-            s.Aim = SimConst.Snap8(lastAim);
+            // Legacy backend: mouse aim is continuous too; digital keys only produce 8 directions.
+            s.Aim = lastAim;
             return s;
         }
 
