@@ -37,7 +37,11 @@ namespace M0.Art
         static readonly Dictionary<string, Sprite> cache = new Dictionary<string, Sprite>();
         static readonly Dictionary<string, Clip[]> clipTable = new Dictionary<string, Clip[]>();
 
-        static ArtQuality quality = ArtQuality.Placeholder;
+        // Final is the shipping tier: the painted PNGs live in Resources and every getter falls
+        // back to the placeholder / procedural path when a file is missing. The old default was
+        // Placeholder, which is why a release build logged "frames loaded: 0" and drew the
+        // procedural muzzle star instead of vfx_muzzle_*.png.
+        static ArtQuality quality = ArtQuality.Final;
 
         public static int LoadedFrames { get; private set; }
         public static int MissingFrames { get; private set; }
@@ -399,14 +403,33 @@ namespace M0.Art
         }
 
         // ---- VFX (spec 3.3 page D, 128 px cells, runtime pivot centre) --------
-        // Content span of each painted cell in design units; the views divide the wanted world
-        // size by it so a painted frame and the procedural disc cover the same area.
-        public const float VfxFlashU = 17.0f;
-        public const float VfxSplatU = 27.0f;
-        public const float VfxPoolU = 30.5f;
-        public const float VfxMuzzleU = 24.0f;
-        public const float VfxSparkU = 15.0f;
-        public const float VfxExplosionU = 31.5f;
+        // Every painted cell is 128 x 128 px and is rebuilt with PPU 4, so one cell spans 32 x 32
+        // design units. The views divide the wanted world size by that span so a painted frame and
+        // the procedural disc cover the same area. The old numbers (15 / 17 / 24 / 27 / 30.5 /
+        // 31.5) did not match the files: sparks were drawn 2.1x, the blood flash 1.9x and the
+        // muzzle 1.3x too large. VfxUnit reads the span from the sprite itself (M12 hotfix).
+        public const float VfxCellU = 32.0f;
+        public const float VfxFlashU = VfxCellU;
+        public const float VfxSplatU = VfxCellU;
+        public const float VfxPoolU = VfxCellU;
+        public const float VfxMuzzleU = VfxCellU;
+        public const float VfxSparkU = VfxCellU;
+        public const float VfxExplosionU = VfxCellU;
+
+        /// <summary>
+        /// Design-unit width of a VFX sprite; falls back to the authored cell size when the sprite
+        /// is missing so the procedural path keeps a sane divisor too.
+        /// </summary>
+        public static float VfxUnit(Sprite sprite)
+        {
+            if (sprite == null)
+            {
+                return VfxCellU;
+            }
+
+            float width = sprite.bounds.size.x;
+            return width > 0.01f ? width : VfxCellU;
+        }
 
         /// <summary>
         /// Final-only VFX cell. There is no placeholder counterpart: a null result keeps the

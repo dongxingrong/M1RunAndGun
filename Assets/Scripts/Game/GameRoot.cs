@@ -110,6 +110,10 @@ namespace M0.Game
         /// <summary>Scene independent services: camera, HUD, pools and audio. Built once per run.</summary>
         void SetupServices()
         {
+            // Keep devices alive while the window is unfocused (the sim runs in the background)
+            // and write the one-line backend report that a build's Player.log needs.
+            InputRouter.ConfigureForStandalone();
+
             Physics2D.gravity = Vector2.zero;
             Physics2D.queriesHitTriggers = false;
 

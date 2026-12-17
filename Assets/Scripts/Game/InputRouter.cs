@@ -27,6 +27,63 @@ namespace M0.Game
         Vector2 lastAim = Vector2.right;
 #if ENABLE_INPUT_SYSTEM
         bool aimLocked;
+
+        // M12 hotfix: on the macOS standalone the Runtime Input System action layer received the
+        // mouse but no keyboard control at all ("keyboard dead, mouse fine"). The action map stays
+        // the primary source of truth (it carries the rebinds); these fields let the router notice
+        // that physically held keys are invisible to it and fall back to raw key polling.
+        bool rawKeyboard;
+        float rawProbe;
+        static bool loggedRawFallback;
+        static bool loggedMissingKeyboard;
+#endif
+
+        /// <summary>
+        /// One-shot player configuration + backend report. Called from GameRoot.SetupServices.
+        ///
+        /// The Input System disables every device by default when the app loses focus
+        /// (ResetAndDisableNonBackgroundDevices). The game runs in the background, so the simulation
+        /// kept ticking while the keyboard was dead; IgnoreFocus keeps the devices alive. The log
+        /// line is written to Player.log so a broken backend can be diagnosed from a build.
+        /// </summary>
+        public static void ConfigureForStandalone()
+        {
+            Application.runInBackground = true;
+#if ENABLE_INPUT_SYSTEM
+            InputSettings settings = InputSystem.settings;
+            settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            LogBackend();
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            Debug.Log("[M12] input: legacy Input Manager   runInBackground=" + Application.runInBackground
+                      + "  timeScale=" + Time.timeScale
+                      + "  screen=" + Screen.width + "x" + Screen.height);
+#else
+            Debug.LogError("[M12] input: no input API compiled in. Set Player Settings > "
+                           + "Active Input Handling to 'Input System Package' or 'Both'.");
+#endif
+        }
+
+#if ENABLE_INPUT_SYSTEM
+        static void LogBackend()
+        {
+            Keyboard keyboard = Keyboard.current;
+            Mouse mouse = Mouse.current;
+            InputBindings.Ensure();
+            Debug.Log("[M12] input: new Input System"
+                      + "  keyboard=" + (keyboard != null ? keyboard.displayName : "NULL")
+                      + "  keyboardEnabled=" + (keyboard != null && keyboard.enabled)
+                      + "  mouse=" + (mouse != null ? mouse.displayName : "NULL")
+                      + "  gamepads=" + Gamepad.all.Count
+                      + "  map=" + (InputBindings.KeyboardMap != null && InputBindings.KeyboardMap.enabled)
+                      + "  move=" + (InputBindings.KeyMove != null && InputBindings.KeyMove.enabled)
+                      + "  updateMode=" + InputSystem.settings.updateMode
+                      + "  background=" + InputSystem.settings.backgroundBehavior
+                      + "  timeScale=" + Time.timeScale
+                      + "  focused=" + Application.isFocused
+                      + "  runInBackground=" + Application.runInBackground
+                      + "  cursor=" + Cursor.lockState
+                      + "  screen=" + Screen.width + "x" + Screen.height);
+        }
 #endif
 
         public InputSnapshot Sample(Vector2 playerPos)
@@ -97,60 +154,32 @@ namespace M0.Game
         {
             InputSnapshot s = InputSnapshot.Neutral;
             Keyboard kb = Keyboard.current;
-            if (kb != null)
+
+            if (kb == null)
             {
-                s.MoveX = InputBindings.KeyMove.ReadValue<float>();
-                s.JumpHeld = InputBindings.KeyJump.IsPressed();
-                s.JumpPressed = InputBindings.KeyJump.WasPressedThisFrame();
-                s.DashPressed = InputBindings.KeyDash.WasPressedThisFrame();
-                s.RollPressed = InputBindings.KeyRoll.WasPressedThisFrame();
-                s.FireHeld = InputBindings.KeyFire.IsPressed();
-                s.FirePressed = InputBindings.KeyFire.WasPressedThisFrame();
-
-                if (InputBindings.KeySlot1.WasPressedThisFrame())
+                // No keyboard device at all: keep the mouse usable instead of freezing the player.
+                Mouse only = Mouse.current;
+                if (only != null)
                 {
-                    s.SwitchSlot = 0;
-                }
-                else if (InputBindings.KeySlot2.WasPressedThisFrame())
-                {
-                    s.SwitchSlot = 1;
-                }
-                else if (InputBindings.KeySlot3.WasPressedThisFrame())
-                {
-                    s.SwitchSlot = 2;
+                    s.FireHeld = only.leftButton.isPressed;
+                    s.FirePressed = only.leftButton.wasPressedThisFrame;
                 }
 
-                if (InputBindings.KeyPrev.WasPressedThisFrame())
+                if (!loggedMissingKeyboard)
                 {
-                    s.CycleWeapon = -1;
+                    loggedMissingKeyboard = true;
+                    Debug.LogWarning("[M12] Keyboard.current is NULL; movement disabled, "
+                                     + "mouse aim + fire still sampled.");
                 }
-                else if (InputBindings.KeyNext.WasPressedThisFrame())
-                {
-                    s.CycleWeapon = 1;
-                }
-
-                s.ReloadPressed = InputBindings.KeyReload.WasPressedThisFrame();
-                s.MolotovPressed = InputBindings.KeyMolotov.WasPressedThisFrame();
-
-                if (Mouse.current == null)
-                {
-                    float ax = s.MoveX;
-                    float ay = 0f;
-                    if (kb.wKey.isPressed)
-                    {
-                        ay += 1f;
-                    }
-
-                    if (kb.sKey.isPressed)
-                    {
-                        ay -= 1f;
-                    }
-
-                    if (Mathf.Abs(ax) + Mathf.Abs(ay) > 0.01f)
-                    {
-                        lastAim = new Vector2(ax, ay);
-                    }
-                }
+            }
+            else if (rawKeyboard)
+            {
+                s = SampleRawKeyboard(playerPos, kb);
+            }
+            else
+            {
+                ApplyBoundKeyboard(ref s);
+                ProbeActionLayer(kb, s);
             }
 
             Mouse mouse = Mouse.current;
@@ -162,8 +191,163 @@ namespace M0.Game
                     lastAim = aim;
                 }
             }
+            else if (kb != null && !rawKeyboard)
+            {
+                float ax = s.MoveX;
+                float ay = 0f;
+                if (kb.wKey.isPressed)
+                {
+                    ay += 1f;
+                }
+
+                if (kb.sKey.isPressed)
+                {
+                    ay -= 1f;
+                }
+
+                if (Mathf.Abs(ax) + Mathf.Abs(ay) > 0.01f)
+                {
+                    lastAim = new Vector2(ax, ay);
+                }
+            }
 
             s.Aim = SimConst.Snap8(lastAim);
+            return s;
+        }
+
+        /// <summary>The rebindable half: every value comes from InputBindings.</summary>
+        static void ApplyBoundKeyboard(ref InputSnapshot s)
+        {
+            s.MoveX = InputBindings.KeyMove.ReadValue<float>();
+            s.JumpHeld = InputBindings.KeyJump.IsPressed();
+            s.JumpPressed = InputBindings.KeyJump.WasPressedThisFrame();
+            s.DashPressed = InputBindings.KeyDash.WasPressedThisFrame();
+            s.RollPressed = InputBindings.KeyRoll.WasPressedThisFrame();
+            s.FireHeld = InputBindings.KeyFire.IsPressed();
+            s.FirePressed = InputBindings.KeyFire.WasPressedThisFrame();
+
+            if (InputBindings.KeySlot1.WasPressedThisFrame())
+            {
+                s.SwitchSlot = 0;
+            }
+            else if (InputBindings.KeySlot2.WasPressedThisFrame())
+            {
+                s.SwitchSlot = 1;
+            }
+            else if (InputBindings.KeySlot3.WasPressedThisFrame())
+            {
+                s.SwitchSlot = 2;
+            }
+
+            if (InputBindings.KeyPrev.WasPressedThisFrame())
+            {
+                s.CycleWeapon = -1;
+            }
+            else if (InputBindings.KeyNext.WasPressedThisFrame())
+            {
+                s.CycleWeapon = 1;
+            }
+
+            s.ReloadPressed = InputBindings.KeyReload.WasPressedThisFrame();
+            s.MolotovPressed = InputBindings.KeyMolotov.WasPressedThisFrame();
+        }
+
+        /// <summary>
+        /// Watchdog: keys are physically down but the action layer reports a fully neutral frame.
+        /// After 0.35 s of that the router switches to raw key polling for the rest of the session
+        /// and logs it, so a broken binding layer can never lock the player out again.
+        /// </summary>
+        void ProbeActionLayer(Keyboard kb, InputSnapshot s)
+        {
+            if (rawKeyboard)
+            {
+                return;
+            }
+
+            bool keyDown = kb.aKey.isPressed || kb.dKey.isPressed || kb.spaceKey.isPressed
+                           || kb.leftShiftKey.isPressed || kb.leftCtrlKey.isPressed
+                           || kb.rKey.isPressed || kb.gKey.isPressed || kb.jKey.isPressed
+                           || kb.qKey.isPressed || kb.eKey.isPressed
+                           || kb.digit1Key.isPressed || kb.digit2Key.isPressed || kb.digit3Key.isPressed;
+
+            // Fire is deliberately excluded: it has a mouse binding, so it says nothing about the
+            // keyboard controls that are being probed here.
+            bool neutral = Mathf.Abs(s.MoveX) < 0.01f && !s.JumpHeld
+                           && !s.JumpPressed && !s.DashPressed && !s.RollPressed
+                           && s.SwitchSlot < 0 && s.CycleWeapon == 0
+                           && !s.ReloadPressed && !s.MolotovPressed;
+
+            if (rawKeyboard || !keyDown || !neutral)
+            {
+                rawProbe = 0f;
+                return;
+            }
+
+            rawProbe += Time.unscaledDeltaTime;
+            if (rawProbe < 0.35f)
+            {
+                return;
+            }
+
+            rawKeyboard = true;
+            if (!loggedRawFallback)
+            {
+                loggedRawFallback = true;
+                Debug.LogWarning("[M12] Keyboard keys are held but the Input System actions read "
+                                 + "neutral for 0.35 s; falling back to raw key polling.");
+            }
+        }
+
+        /// <summary>Raw polling fallback; same defaults as the shipped bindings, no rebinds.</summary>
+        InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)
+        {
+            InputSnapshot s = InputSnapshot.Neutral;
+            float x = 0f;
+            if (kb.aKey.isPressed)
+            {
+                x -= 1f;
+            }
+
+            if (kb.dKey.isPressed)
+            {
+                x += 1f;
+            }
+
+            s.MoveX = x;
+            s.JumpHeld = kb.spaceKey.isPressed;
+            s.JumpPressed = kb.spaceKey.wasPressedThisFrame;
+            s.DashPressed = kb.leftShiftKey.wasPressedThisFrame;
+            s.RollPressed = kb.leftCtrlKey.wasPressedThisFrame;
+            s.ReloadPressed = kb.rKey.wasPressedThisFrame;
+            s.MolotovPressed = kb.gKey.wasPressedThisFrame;
+
+            Mouse mouse = Mouse.current;
+            s.FireHeld = (mouse != null && mouse.leftButton.isPressed) || kb.jKey.isPressed;
+            s.FirePressed = (mouse != null && mouse.leftButton.wasPressedThisFrame)
+                            || kb.jKey.wasPressedThisFrame;
+
+            if (kb.digit1Key.wasPressedThisFrame)
+            {
+                s.SwitchSlot = 0;
+            }
+            else if (kb.digit2Key.wasPressedThisFrame)
+            {
+                s.SwitchSlot = 1;
+            }
+            else if (kb.digit3Key.wasPressedThisFrame)
+            {
+                s.SwitchSlot = 2;
+            }
+
+            if (kb.qKey.wasPressedThisFrame)
+            {
+                s.CycleWeapon = -1;
+            }
+            else if (kb.eKey.wasPressedThisFrame)
+            {
+                s.CycleWeapon = 1;
+            }
+
             return s;
         }
 

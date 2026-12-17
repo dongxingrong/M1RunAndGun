@@ -140,6 +140,20 @@ python3 Tools/verify_aim_grip.py
 - [ ] 敌人成波刷新时不再看到帧时间尖峰（视图池生效）
 - [ ] 整体目视清单见 §3.2
 
+### 0.8 macOS 独立包热修（M12.1）
+
+用户 macOS 独立包（Unity 2022.3.23f1 / Mono / Metal）实测：能进游戏、能开枪，但键盘完全无反应；默认画质是 Placeholder（`frames loaded: 0`）；点击时枪口出现很大的红橙色圆点。Player.log 只有 `New input system (experimental) initialized`、`[M5] Build ready. Art quality: Placeholder  frames loaded: 0  missing: 0`、`[M5] STAGE 1 started (ALLEY)  players: 1`，无异常与堆栈。根因与修复如下。
+
+| # | 现象 | 根因（代码位置） | 修复 |
+| --- | --- | --- | --- |
+| 1 | 键盘不生效，鼠标正常 | 输入全部走 `InputBindings` 的运行时 action（`<Keyboard>/...`），而 `SampleKeyboardMouse` 只信 action 的读数；同时 Input System 默认 `backgroundBehavior = ResetAndDisableNonBackgroundDevices`，本作 `runInBackground = true`，窗口失焦时模拟仍在跑（时间照走）但设备被禁用 —— 与「画面在跑、键盘死、鼠标点击有反馈」完全吻合 | `InputRouter.ConfigureForStandalone()`：`Application.runInBackground = true` + `backgroundBehavior = IgnoreFocus`；新增 action 层看门狗 `ProbeActionLayer`（键被按下但 action 连续 0.35 s 读到全中性 → 切到 `RawKeyboard` 轮询并写日志）；`Keyboard.current == null` 时不再连鼠标射击一起禁用；启动写一行 `[M12] input: ...` 后端报告 |
+| 2 | 默认画质 Placeholder，`frames loaded: 0` | `ArtLibrary` 的静态字段默认值就是 `ArtQuality.Placeholder`，而 `Vfx()` / `Char()` 只在 Final 档读 `Resources/Art/...`，所以独立包一张图都没加载，全部退回程序化绘制 | 默认档位改 `ArtQuality.Final`（资源缺失时仍逐张回退到 PH / 程序化，F3 仍可切三档） |
+| 3 | 点击后枪口巨大红橙色圆点 | 两个单位错误叠加：① 所有 VFX PNG 都是 128×128 px、PPU 4 = **32 u**，但 `Vfx*U` 常量写的是 15 / 17 / 24 / 27 / 30.5 / 31.5，火花被放大 2.1×、血迹闪 1.9×、枪口 1.33×；② Placeholder 下 `vfx_muzzle_*` 为 null，枪口退回 `ArtDraw.Star()`（8 u 精灵），而 `Tick` 里 `scale = size`（14–26 设计单位）直接乘在 8 u 精灵上 → 画成 112–208 u 的巨块。红橙色本身来自 `ArtSpec.BloodLt (#E23B2E)` 的血迹贴花 | `ArtLibrary.VfxUnit(Sprite)` 从精灵 `bounds` 读实际跨度，`VfxCellU = 32`；`ParticleFx` 画枪口按 `size / (painted ? muzzleU : starU)`，程序化星形不再被放大 8×；`FxView` 火花 / 爆炸、`BloodView` 血斑 / 血泊 / 命中闪同样改为按精灵实际尺寸归一（画面尺寸不变，只是回到设计 u） |
+
+玩法数值（伤害、射速、波次、Boss 阈值、碰撞、血量）一笔未动；改的都是「表现层如何把设计单位换成世界单位」和输入后端配置。
+
+**如果重打包后键盘仍然无效**，请提供：① 新 Player.log（应含 `[M12] input: ...` 一行，能直接看到 `keyboard=...`、`keyboardEnabled=`、`background=`、`focused=`、`screen=`）；② 是否出现 `[M12] Keyboard.current is NULL` 或 `falling back to raw key polling` 警告；③ 件（A/D）之外 `Space`、`R`、`1/2/3` 是否同样无反应；④ 用鼠标点一次窗口标题栏再按键是否恢复。
+
 ---
 
 ## 1. 快速开始
@@ -242,6 +256,8 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 - [ ] Console：无输入宏（两个都关）下 0 error / 0 warning
 - [ ] `M10 > Validate Build Settings` → `result : OK`，`scenes in build` 仅 1 条且第一位是 `M5_Boot`
 - [ ] `M10 > Build Windows x64` 出包成功，双击能进主菜单
+- [ ] 出包后 Player.log 首屏出现 `[M12] input: ... keyboard=... keyboardEnabled=... background=IgnoreFocus ... screen=WxH`，且 `[M5] Build ready. Art quality: Final` 的 `frames loaded` 大于 0
+- [ ] macOS 独立包：键盘 A/D / Space / R / 1-2-3 均有反应，失焦再点回窗口后仍有效（详见 §0.8）
 
 **B. 三关与战役**
 

@@ -353,6 +353,46 @@ def check_ui_types():
        "GameRoot does not assign audioDirector")
 
 
+def check_macos_hotfix():
+    """M12.1: art default tier, VFX unit normalisation and the input safety net."""
+    art = read("Assets/Scripts/Art/ArtLibrary.cs")
+    ok("static ArtQuality quality = ArtQuality.Final;" in art,
+       "the shipping art tier is not Final (release build logs frames loaded: 0)")
+    ok("public static float VfxUnit(Sprite sprite)" in art, "VfxUnit is missing")
+    ok("public const float VfxCellU = 32.0f;" in art,
+       "the VFX cell span is not the authored 128 px / PPU 4 = 32 u")
+    for name in ("VfxFlashU", "VfxSplatU", "VfxPoolU", "VfxMuzzleU", "VfxSparkU", "VfxExplosionU"):
+        ok("public const float %s = VfxCellU;" % name,
+           "%s no longer matches the 32 u cell" % name)
+
+    muzzle = read("Assets/Scripts/Game/ParticleFx.cs")
+    ok("ArtLibrary.VfxUnit(muzzleFrames[0])" in muzzle, "the muzzle unit is still a constant")
+    ok("size / (painted ? muzzleU : starU)" in muzzle,
+       "the procedural muzzle star is still scaled by the raw design size")
+    ok("float starU" in muzzle, "the muzzle star span is not measured")
+
+    fx = read("Assets/Scripts/Game/FxView.cs")
+    ok("ArtLibrary.VfxUnit(sparkFrames[0])" in fx and "ArtLibrary.VfxUnit(blastFrames[0])" in fx,
+       "spark / blast units are still constants")
+    blood = read("Assets/Scripts/Game/BloodView.cs")
+    ok("splat.bounds.size.x" in blood and "flash.bounds.size.x" in blood,
+       "the blood decal unit is still a constant")
+
+    router = read("Assets/Scripts/Game/InputRouter.cs")
+    ok("public static void ConfigureForStandalone()" in router, "the input backend setup is missing")
+    ok("InputSettings.BackgroundBehavior.IgnoreFocus" in router,
+       "the Input System still disables devices when the window loses focus")
+    ok("[M12] input: new Input System" in router, "builds no longer log the input backend")
+    ok("void ProbeActionLayer(Keyboard kb, InputSnapshot s)" in router,
+       "the dead-action watchdog is missing")
+    ok("InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)" in router,
+       "the raw keyboard fallback is missing")
+    ok("rawKeyboard" in router and "loggedRawFallback" in router, "the fallback state is missing")
+    root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("InputRouter.ConfigureForStandalone();" in root,
+       "GameRoot does not configure the input backend at boot")
+
+
 def main():
     check_stages()
     check_campaign()
@@ -366,6 +406,7 @@ def main():
     check_build_settings()
     check_input()
     check_ui_types()
+    check_macos_hotfix()
 
     print("offline smoke checks: %d" % checks)
     if problems:

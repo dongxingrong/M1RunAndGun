@@ -33,6 +33,7 @@ namespace M0.Game
         Sprite[] blastFrames;
         float sparkU = 1f;
         float blastU = 1f;
+        float discU = 1f;
 
         void EnsurePools()
         {
@@ -62,8 +63,9 @@ namespace M0.Game
                 ArtLibrary.Vfx("vfx_explosion_04"),
                 ArtLibrary.Vfx("vfx_explosion_05")
             };
-            sparkU = sparkFrames[0] != null ? ArtLibrary.VfxSparkU : 1f;
-            blastU = blastFrames[0] != null ? ArtLibrary.VfxExplosionU : 1f;
+            sparkU = ArtLibrary.VfxUnit(sparkFrames[0]);
+            blastU = ArtLibrary.VfxUnit(blastFrames[0]);
+            discU = disc != null && disc.bounds.size.x > 0.01f ? disc.bounds.size.x : 1f;
 
             tracers = new SpriteRenderer[MaxTracers];
             for (int i = 0; i < tracers.Length; i++)
@@ -254,7 +256,7 @@ namespace M0.Game
                 sr.sprite = usePainted ? painted : disc;
                 sr.transform.position = new Vector3(spark.Pos.x, spark.Pos.y, 0f);
                 float size = Mathf.Max(3f, spark.Size) * (0.6f + (1f - t) * 0.8f);
-                float unit = usePainted ? sparkU : 1f;
+                float unit = usePainted ? sparkU : discU;
                 sr.transform.localScale = new Vector3(size / unit, size / unit, 1f);
                 Color color = usePainted ? Color.white : ArtSpec.WhiteHot;
                 color.a = t;
@@ -372,7 +374,7 @@ namespace M0.Game
                 }
 
                 blastCore[i].transform.position = new Vector3(blast.Pos.x, blast.Pos.y, 0f);
-                float unit = usePainted ? blastU : 1f;
+                float unit = usePainted ? blastU : discU;
                 float d = radius * 2f / unit;
                 blastCore[i].transform.localScale = new Vector3(d, d, 1f);
                 Color core = usePainted
