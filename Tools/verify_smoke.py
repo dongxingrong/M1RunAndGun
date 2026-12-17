@@ -220,11 +220,16 @@ def check_gc_audit():
        "UiSkin.Bar still concatenates the fill name every frame")
 
     enemy_view = read("Assets/Scripts/Game/EnemyView.cs")
-    ok("public void Unbind()" in enemy_view and "public string ArtId" in enemy_view,
+    ok("public void Unbind()" in enemy_view and "public string RigKey" in enemy_view
+       and "public static string RigKeyOf(SimEnemy enemy)" in enemy_view,
        "EnemyView has no pool interface")
+    ok('key += "#heavy"' in enemy_view and 'key += "#overseer"' in enemy_view,
+       "the enemy pool key ignores the kind-specific rig (heavy plate / overseer core)")
     game_root = read("Assets/Scripts/Game/GameRoot.cs")
     ok("TakeEnemyView" in game_root and "ReleaseEnemyView" in game_root,
        "GameRoot does not pool enemy views")
+    ok("TakeEnemyView(EnemyView.RigKeyOf(enemy))" in game_root,
+       "GameRoot pools enemy views by art id instead of the rig key")
     ok("Destroy(pair.Value.gameObject)" not in game_root, "enemies are still destroyed per wave")
     ok("readonly Dictionary<string, Stack<EnemyView>> enemyPool" in game_root, "no enemy pool field")
 

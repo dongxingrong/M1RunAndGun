@@ -46,12 +46,44 @@ namespace M0.Game
         string action = "idle";
         float animTime;
         bool spriteMode;
-        string builtArt = "";
+        string builtKey = "";
 
-        /// <summary>Art id the rig was built for; GameRoot pools views per art id (M12).</summary>
-        public string ArtId
+        /// <summary>
+        /// Rig identity used by the GameRoot pool. The art id alone is not enough: the gunner and
+        /// the stage 3 heavy share "ija", and all three bosses share "boss", while their rigs differ
+        /// (chest plate, health bar width, rear plate vs chest core). Pooling on the art id let a
+        /// heavy reuse a gunner rig, so the armour never showed, and let the overseer reuse the
+        /// dockmaster rig, so its core - the only weak spot - was invisible.
+        /// </summary>
+        public static string RigKeyOf(SimEnemy enemy)
         {
-            get { return builtArt; }
+            if (enemy == null)
+            {
+                return "";
+            }
+
+            string key = enemy.ArtId;
+            if (enemy.IsHeavy)
+            {
+                key += "#heavy";
+            }
+
+            if (enemy.IsOverseer)
+            {
+                key += "#overseer";
+            }
+            else if (enemy.IsDockmaster)
+            {
+                key += "#dockmaster";
+            }
+
+            return key;
+        }
+
+        /// <summary>Rig identity the current children were built for; the pool release key.</summary>
+        public string RigKey
+        {
+            get { return builtKey; }
         }
 
         public void Bind(SimEnemy enemy)
@@ -59,9 +91,10 @@ namespace M0.Game
             model = enemy;
             transform.position = new Vector3(enemy.Pos.x, enemy.Pos.y, 0f);
 
-            // A pooled view for the same art id keeps its rig: every child size is derived from
-            // ArtId, so only the model reference and the animation state need to reset.
-            if (builtArt != enemy.ArtId)
+            // A pooled view for the same rig key keeps its children: every child size is derived
+            // from the art id and the kind, so only the model reference and animation reset.
+            string key = RigKeyOf(enemy);
+            if (builtKey != key)
             {
                 ClearRig();
                 BuildSprites();
@@ -69,7 +102,7 @@ namespace M0.Game
                 BuildHealthBar();
                 BuildWeakSpot();
                 BuildKindAccents();
-                builtArt = enemy.ArtId;
+                builtKey = key;
             }
 
             action = "";

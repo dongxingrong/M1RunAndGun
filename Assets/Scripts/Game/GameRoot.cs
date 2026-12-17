@@ -572,6 +572,12 @@ namespace M0.Game
             }
 
             bool paused = pauseMenu != null && pauseMenu.Paused;
+            if (paused)
+            {
+                // Presses banked for the next fixed step must not fire when the sim resumes.
+                StripEdges(snapshots);
+            }
+
             if (audioDirector != null)
             {
                 audioDirector.SetPaused(paused);
@@ -765,7 +771,30 @@ namespace M0.Game
 
             for (int i = 0; i < bound; i++)
             {
-                snapshots[i] = routers[i].Sample(players[i].Pos);
+                InputSnapshot s = routers[i].Sample(players[i].Pos);
+                InputSnapshot pending = snapshots[i];
+
+                // A frame can end without running a single fixed step (display above 60 Hz, kill hit
+                // stop, a hitch). The press edges sampled on such a frame must survive until the next
+                // tick, otherwise a click or a key press that lands between two ticks is dropped and
+                // never reaches the simulation. Held flags always come from the fresh sample.
+                s.FirePressed |= pending.FirePressed;
+                s.JumpPressed |= pending.JumpPressed;
+                s.DashPressed |= pending.DashPressed;
+                s.RollPressed |= pending.RollPressed;
+                s.ReloadPressed |= pending.ReloadPressed;
+                s.MolotovPressed |= pending.MolotovPressed;
+                if (s.SwitchSlot < 0)
+                {
+                    s.SwitchSlot = pending.SwitchSlot;
+                }
+
+                if (s.CycleWeapon == 0)
+                {
+                    s.CycleWeapon = pending.CycleWeapon;
+                }
+
+                snapshots[i] = s;
             }
 
             LogPlayerState();
@@ -798,6 +827,13 @@ namespace M0.Game
                     accumulator -= SimConst.Dt;
                     guard++;
                     tickCount++;
+                }
+
+                if (guard > 0)
+                {
+                    // The pending edges were delivered to at least one tick this frame; clearing them
+                    // here keeps them from firing a second time on the next tick.
+                    StripEdges(snapshots);
                 }
             }
         }
@@ -898,7 +934,7 @@ namespace M0.Game
                 SimEnemy enemy = world.Enemies[i];
                 if (!enemyViews.ContainsKey(enemy))
                 {
-                    EnemyView view = TakeEnemyView(enemy.ArtId);
+                    EnemyView view = TakeEnemyView(EnemyView.RigKeyOf(enemy));
                     view.Bind(enemy);
                     enemyViews.Add(enemy, view);
                 }
@@ -938,13 +974,14 @@ namespace M0.Game
 
         /// <summary>
         /// Enemy view pool (M12 GC audit). Waves spawn and kill enemies continuously, and building
-        /// the rig means a GameObject plus a dozen sprite quads; recycling the whole view per art id
-        /// keeps spawn spikes out of the combat frame.
+        /// the rig means a GameObject plus a dozen sprite quads; recycling the whole view per rig key
+        /// keeps spawn spikes out of the combat frame. The key is art id + kind variant, because the
+        /// gunner/heavy and the three bosses share an art id with different rigs.
         /// </summary>
-        EnemyView TakeEnemyView(string artId)
+        EnemyView TakeEnemyView(string rigKey)
         {
             Stack<EnemyView> pool;
-            if (enemyPool.TryGetValue(artId, out pool))
+            if (enemyPool.TryGetValue(rigKey, out pool))
             {
                 while (pool.Count > 0)
                 {
@@ -956,7 +993,7 @@ namespace M0.Game
                 }
             }
 
-            GameObject go = new GameObject("Enemy_" + artId);
+            GameObject go = new GameObject("Enemy_" + rigKey);
             go.transform.SetParent(transform, false);
             return go.AddComponent<EnemyView>();
         }
@@ -968,19 +1005,19 @@ namespace M0.Game
                 return;
             }
 
-            string artId = view.ArtId;
+            string rigKey = view.RigKey;
             view.Unbind();
-            if (string.IsNullOrEmpty(artId))
+            if (string.IsNullOrEmpty(rigKey))
             {
                 Destroy(view.gameObject);
                 return;
             }
 
             Stack<EnemyView> pool;
-            if (!enemyPool.TryGetValue(artId, out pool))
+            if (!enemyPool.TryGetValue(rigKey, out pool))
             {
                 pool = new Stack<EnemyView>();
-                enemyPool[artId] = pool;
+                enemyPool[rigKey] = pool;
             }
 
             pool.Push(view);
