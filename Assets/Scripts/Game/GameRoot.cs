@@ -874,6 +874,7 @@ namespace M0.Game
                       + " vel=" + p.Vel.x.ToString("0.00") + "," + p.Vel.y.ToString("0.00")
                       + " moveIn=" + snapshots[0].MoveX.ToString("0.00")
                       + " ground=" + p.OnGround + " downed=" + p.Downed + " dead=" + p.Dead
+                      + " hp=" + p.Hp.ToString("0") + " invuln=" + p.InvulnT.ToString("0.00")
                       + " hitStop=" + world.HitStop.ToString("0.00")
                       + " ticks=" + world.Ticks + " view=" + view);
         }

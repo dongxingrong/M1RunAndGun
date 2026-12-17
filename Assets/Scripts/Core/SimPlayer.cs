@@ -355,7 +355,10 @@ namespace M0.Sim
             // Mouse aim is continuous; only digital/stick input uses the 8-way wheel. The view still
             // picks its 8 authored torso frames from the angle (PlayerView.AimDir).
             Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;
-            if (Mathf.Abs(Aim.x) > 0.01f)
+            // Facing only follows the aim when the aim is clearly horizontal. A near-vertical aim
+            // used to flip the character every frame the pointer crossed the axis, which mirrored
+            // the standing sprite (and swung the -90 deg death pose between +90 and -90).
+            if (Mathf.Abs(Aim.x) > 0.2f)
             {
                 Facing = Aim.x > 0f ? 1 : -1;
             }

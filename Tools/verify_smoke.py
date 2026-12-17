@@ -494,6 +494,22 @@ def check_shot_regression():
     snap = read("Assets/Scripts/Core/InputSnapshot.cs")
     ok("public bool SnapAim;" in snap, "the SnapAim flag disappeared")
 
+    # Rotation contract: the character root never rotates, the weapon pivot owns the only angle and
+    # every write is absolute, so no frame can accumulate a rotation.
+    pv = read("Assets/Scripts/Game/PlayerView.cs")
+    ok("transform.localRotation = Quaternion.identity;" in pv
+       and "spriteRoot.transform.localRotation = Quaternion.identity;" in pv,
+       "the player view no longer re-asserts an unrotated character root")
+    ok(".Rotate(" not in pv and "localEulerAngles" not in pv
+       and "rotation *=" not in pv,
+       "the player view rotates something incrementally")
+    ok("Mathf.Repeat(angle + 180f, 360f) - 180f" in pv,
+       "the weapon pivot angle is not normalised")
+    ok("gunPivot.localRotation = Quaternion.identity;" in pv,
+       "a hidden weapon keeps the last aim angle")
+    ok("Mathf.Abs(Aim.x) > 0.2f" in sim,
+       "facing still flips on a vertical aim")
+
     coll = read("Assets/Scripts/Core/CollisionWorld.cs")
     ok("hit.distance <= 0.0001f" in coll and "ignoring it so the player can walk out" in coll,
        "the start-inside-collider lock is not handled")

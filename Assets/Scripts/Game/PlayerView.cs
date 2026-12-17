@@ -152,6 +152,13 @@ namespace M0.Game
             Vector2 p = Vector2.Lerp(model.PrevPos, model.Pos, alpha);
             transform.position = new Vector3(p.x, p.y, 0f);
 
+            // Rotation contract: the character root and the sprite rig are never rotated. The only
+            // angle in this view belongs to the weapon pivot, and every write below is absolute, so
+            // a frame can never inherit or accumulate a rotation from the previous one. Re-asserting
+            // identity here also clears any rotation a scene or a previous rig left behind.
+            transform.localRotation = Quaternion.identity;
+            spriteRoot.transform.localRotation = Quaternion.identity;
+
             int order = BaseOrder - Mathf.RoundToInt(p.y * 10f);
             Sprite clip = PickFrame(dt);
             spriteMode = clip != null;
@@ -247,6 +254,9 @@ namespace M0.Game
             {
                 gunSprite.gameObject.SetActive(false);
                 gunQuad.gameObject.SetActive(false);
+                // Park the pivot: a hidden weapon must not keep the angle of the last shot.
+                gunPivot.localRotation = Quaternion.identity;
+                gunPivot.localPosition = new Vector3(model.Facing < 0 ? -4f : 4f, 34f, 0f);
                 return;
             }
 
@@ -285,7 +295,10 @@ namespace M0.Game
             float rise = Mathf.Abs(model.Aim.y);
             float lift = Mathf.Max(0f, model.Aim.y);
             float side = model.Facing < 0 ? -1f : 1f;
+            // Absolute angle, normalised to (-180, 180]. Without the wrap the value could wind past
+            // a full turn and the visible barrel would snap a whole circle when the aim crosses -x.
             float angle = Mathf.Atan2(model.Aim.y, model.Aim.x) * Mathf.Rad2Deg;
+            angle = Mathf.Repeat(angle + 180f, 360f) - 180f;
             gunPivot.localRotation = Quaternion.Euler(0f, 0f, angle);
             gunPivot.localPosition = new Vector3(side * (4f + 10f * rise), 34f + 6f * lift, 0f);
             steepUp = model.Aim.y > 0.35f;
