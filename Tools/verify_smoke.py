@@ -528,17 +528,26 @@ def check_ci():
 
     edit = "Assets/Tests/Editor/M12EditModeTests.cs"
     play = "Assets/Tests/Editor/M12PlayModeTests.cs"
-    ok(os.path.exists(edit) and os.path.exists(play), "the editor tests are missing")
-    if os.path.exists(edit) and os.path.exists(play):
+    ok(os.path.exists(edit), "the editor tests are missing")
+    ok(not os.path.exists(play),
+       "the PlayMode test file is back (InputTestFixture / scene loading must stay out of CI)")
+    if os.path.exists(edit):
         e = open(edit, encoding="utf-8").read()
-        t = open(play, encoding="utf-8").read()
         ok("WeaponTable.Pistol.Pellets" in e and "SimConst.CoopEnabled" in e,
            "the EditMode tests lost their weapon / co-op assertions")
-        ok("InputTestFixture" in t, "the PlayMode tests no longer use InputTestFixture")
-        ok("KeyboardDMovesThePlayer" in t and "OneClickFiresOneMauserRound" in t,
-           "the movement / single shot PlayMode tests are missing")
-        ok("MouseAimIsContinuous" in t, "the continuous aim PlayMode test is missing")
-        ok("OverlappingSolidDoesNotLockThePlayer" in t, "the overlap PlayMode test is missing")
+        ok(": InputTestFixture" not in e,
+           "the tests depend on InputTestFixture again (needs the package test assembly)")
+        ok("new SimWorld(" in e and "world.Tick(SimConst.Dt, inputs);" in e,
+           "the tests no longer tick the simulation directly")
+        ok("MoveXRightMovesThePlayer" in e and "MoveXLeftMovesThePlayer" in e,
+           "the MoveX movement tests are missing")
+        ok("OneClickFiresOneMauserRound" in e, "the single shot test is missing")
+        ok("HeldFireStillObeysTheMauserCooldown" in e, "the cooldown test is missing")
+        ok("MouseAimStaysContinuous" in e and "DigitalAimStillSnaps" in e,
+           "the continuous / digital aim tests are missing")
+        ok("OverlappingSolidDoesNotPinThePlayer" in e, "the overlap test is missing")
+        ok("UnityEngine.TestTools" not in e and "IEnumerator" not in e,
+           "the tests are not plain EditMode [Test] methods")
 
 
 def main():

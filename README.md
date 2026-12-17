@@ -386,12 +386,23 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 
 `concurrency` 已开启取消旧任务，`permissions` 仅 `contents: read`。
 
-**测试覆盖**
+**测试覆盖（全部 EditMode，`[Test]`，不启动场景、不注入设备、不渲染）**
 
-- EditMode：MAUSER 1 弹丸 / 0° 散布、THOMPSON 1 弹丸、ARISAKA 7 弹丸、`SimConst.CoopEnabled == false`、默认键位 A/D/Space/J、`ArtSpec` 三个关键色值、`ArtLibrary.VfxCellU == 32`、`InputSnapshot.SnapAim` 默认为 false。
-- PlayMode（`InputTestFixture` 注入键盘/鼠标，`-batchmode -nographics` 可跑）：按 D 30 帧后 `Pos.x` 增加、按 A 后减少；单击一次 MAUSER 只产生 1 发（`ShotsFired +1`、1 颗子弹、1 条弹道）；鼠标瞄准角不落在 45° 的整数倍上（连续瞄准）；在玩家身上叠一个 `Surface(Solid)` 碰撞体后仍能移动（出生重叠不锁死）；按 `F2` 后玩家数仍为 1。
+测试直接 `new SimWorld(LevelOne.Bounds, 1)` + `LevelOne.ApplyWorld` + `new SimPlayer(0, spawn)`，然后喂 `InputSnapshot` 调 `world.Tick(SimConst.Dt, inputs)`，也就是出问题的那条链路本身。
 
-**版本说明**：工程是 **2022.3.23f1c1（国内版）**，GameCI 镜像一般提供国际版 `2022.3.23f1`。若 CI 报 license 或版本不存在：
+| 类别 | 用例 |
+| --- | --- |
+| 武器表 | MAUSER 1 弹丸 / 0° 散布、THOMPSON 1 弹丸、ARISAKA 7 弹丸、只有霰弹有散布 |
+| 单人收敛 | `SimConst.CoopEnabled == false`；世界只模拟 1 名玩家 |
+| 移动 | `MoveX = +1` / `-1` 各推进 6 tick 后 `Pos.x` 相应增减；`MoveX = 0` 水平不漂移 |
+| 射击 | 单次 `FirePressed` → `ShotsFired +1`、1 子弹、1 弹道；按住 6 tick 仍只 1 发（0.26 s 冷却） |
+| 瞄准 | `SnapAim=false` 时 `Aim` 不停在 45° 整数倍且为单位向量；`SnapAim=true` 时恰好落在 45° 上 |
+| 碰撞 | 在玩家身上叠 `BoxCollider2D + Surface(Solid)` 后仍能移动（出生重叠不锁死） |
+| 其他 | 默认键位 A/D/Space/J（走重绑解析表）、`ArtSpec` 三个关键色值、`ArtLibrary.VfxCellU == 32` |
+
+之所以全部改成 EditMode 直构 + 直接 Tick：`InputTestFixture` 位于 Input System 包自身的测试程序集，`Assembly-CSharp-Editor` 里往往拿不到该引用；PlayMode 测试放在 `Assets/Tests/Editor` 也可能不被 PlayMode runner 发现。这两点都会让 CI 直接编译/发现失败。
+
+**版本说明**：`com.unity.test-framework` 固定为 `1.1.33`，即 Unity 2022.3 自带版本，不需要额外解析。工程是 **2022.3.23f1c1（国内版）**，GameCI 镜像一般提供国际版 `2022.3.23f1`。若 CI 报 license 或版本不存在：
 
 1. 先用 `workflow_dispatch` 重跑一次确认是偶发授权问题；
 2. 仍失败就把 `runs-on` 换成 self-hosted 的 macOS runner（你本机已激活的 Unity 2022.3.23f1c1），并在 `with:` 里加 `customParameters` 或用 `game-ci/unity-builder@v4` 的 `buildMethod`；

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,11 +10,15 @@ using M0.Sim;
 namespace M0.Tests
 {
     /// <summary>
-    /// EditMode data checks. No rendering, no scene: these run in -batchmode -nographics and only
-    /// guard the tables the gameplay fix rounds kept touching (weapons, co-op switch, bindings, art).
+    /// All EditMode. Nothing here boots a scene, loads art, renders, or uses InputTestFixture:
+    /// the tests build a SimWorld + SimPlayer, feed an InputSnapshot and tick the simulation, which
+    /// is exactly the path a broken build was losing input on. That keeps them runnable in
+    /// -batchmode -nographics and independent of the PlayMode test runner and device simulation.
     /// </summary>
     public class M12EditModeTests
     {
+        // ---------- data tables ----------
+
         [Test]
         public void Mauser_IsSinglePellet_NoSpread()
         {
@@ -52,14 +57,6 @@ namespace M0.Tests
         }
 
         [Test]
-        public void CoopScalingWouldBeOne()
-        {
-            // The scaling only kicks in with the switch on; solo must never apply it.
-            Assert.IsFalse(SimConst.CoopEnabled);
-            Assert.AreEqual(0, Mathf.Max(0, 1 - 1), "solo roster is one player");
-        }
-
-        [Test]
         public void KeyboardDefaultsAreAD()
         {
             InputBindings.Ensure();
@@ -85,10 +82,174 @@ namespace M0.Tests
         }
 
         [Test]
-        public void SnapAimFlagExistsForDigitalInput()
+        public void MouseAimDefaultsToContinuous()
         {
+            Assert.IsFalse(InputSnapshot.Neutral.SnapAim, "mouse aim must default to continuous");
+        }
+
+        // ---------- simulation (no scene, no devices, no rendering) ----------
+
+        static SimWorld NewWorld(out SimPlayer player)
+        {
+            SimWorld world = new SimWorld(LevelOne.Bounds, 1);
+            LevelOne.ApplyWorld(world);
+            player = new SimPlayer(0, new Vector2(240f, 0.01f));
+            world.Players.Add(player);
+            return world;
+        }
+
+        static void Tick(SimWorld world, InputSnapshot snap, int times = 1)
+        {
+            List<InputSnapshot> inputs = new List<InputSnapshot> { snap };
+            for (int i = 0; i < times; i++)
+            {
+                world.Tick(SimConst.Dt, inputs);
+            }
+        }
+
+        [Test]
+        public void MoveXRightMovesThePlayer()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+            float startX = player.Pos.x;
+
             InputSnapshot snap = InputSnapshot.Neutral;
-            Assert.IsFalse(snap.SnapAim, "mouse aim must default to continuous");
+            snap.MoveX = 1f;
+            Tick(world, snap, 6);
+
+            Assert.Greater(player.Pos.x, startX + 1f, "MoveX = +1 must move the player right");
+        }
+
+        [Test]
+        public void MoveXLeftMovesThePlayer()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+            float startX = player.Pos.x;
+
+            InputSnapshot snap = InputSnapshot.Neutral;
+            snap.MoveX = -1f;
+            Tick(world, snap, 6);
+
+            Assert.Less(player.Pos.x, startX - 1f, "MoveX = -1 must move the player left");
+        }
+
+        [Test]
+        public void ZeroMoveXKeepsThePlayerStill()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+            float startX = player.Pos.x;
+
+            Tick(world, InputSnapshot.Neutral, 6);
+
+            Assert.AreEqual(startX, player.Pos.x, 0.01f, "neutral input must not drift horizontally");
+        }
+
+        [Test]
+        public void OneClickFiresOneMauserRound()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+
+            InputSnapshot snap = InputSnapshot.Neutral;
+            snap.Aim = Vector2.right;
+            snap.FirePressed = true;
+            snap.FireHeld = true;
+            Tick(world, snap);
+
+            Assert.AreEqual("MAUSER", player.CurrentWeapon.Name);
+            Assert.AreEqual(1, player.ShotsFired, "one press must fire exactly one round");
+            Assert.AreEqual(1, world.Bullets.Count, "the Mauser spawns one bullet");
+            Assert.AreEqual(1, world.Tracers.Count, "the Mauser spawns one tracer");
+        }
+
+        [Test]
+        public void HeldFireStillObeysTheMauserCooldown()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+
+            InputSnapshot snap = InputSnapshot.Neutral;
+            snap.Aim = Vector2.right;
+            snap.FireHeld = true;
+            Tick(world, snap, 6);   // 0.1 s, shorter than the 0.26 s Mauser interval
+
+            Assert.AreEqual(1, player.ShotsFired, "holding fire must not empty the magazine in one frame");
+        }
+
+        [Test]
+        public void MouseAimStaysContinuous()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+
+            InputSnapshot snap = InputSnapshot.Neutral;
+            snap.Aim = new Vector2(0.94f, 0.34f);   // about 19.9 degrees
+            snap.SnapAim = false;
+            Tick(world, snap);
+
+            float angle = Mathf.Atan2(player.Aim.y, player.Aim.x) * Mathf.Rad2Deg;
+            float snapped = Mathf.Round(angle / 45f) * 45f;
+            Assert.Greater(Mathf.Abs(Mathf.DeltaAngle(angle, snapped)), 2f,
+                "mouse aim must not be snapped to the 45 degree wheel");
+            Assert.AreEqual(1f, player.Aim.magnitude, 0.01f, "aim must stay a unit vector");
+        }
+
+        [Test]
+        public void DigitalAimStillSnaps()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+
+            InputSnapshot snap = InputSnapshot.Neutral;
+            snap.Aim = new Vector2(0.94f, 0.34f);
+            snap.SnapAim = true;   // gamepad / arrow keys
+            Tick(world, snap);
+
+            float angle = Mathf.Atan2(player.Aim.y, player.Aim.x) * Mathf.Rad2Deg;
+            float snapped = Mathf.Round(angle / 45f) * 45f;
+            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(angle, snapped)), 0.01f,
+                "digital aim keeps the 45 degree wheel");
+        }
+
+        [Test]
+        public void OverlappingSolidDoesNotPinThePlayer()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+
+            GameObject blocker = new GameObject("M12_Test_Overlap");
+            try
+            {
+                blocker.transform.position = new Vector3(player.Pos.x, player.Pos.y + 10f, 0f);
+                BoxCollider2D box = blocker.AddComponent<BoxCollider2D>();
+                box.size = new Vector2(30f, 30f);
+                blocker.AddComponent<Surface>().Kind = SurfaceKind.Solid;
+                Physics2D.SyncTransforms();
+
+                float startX = player.Pos.x;
+                InputSnapshot snap = InputSnapshot.Neutral;
+                snap.MoveX = 1f;
+                Tick(world, snap, 6);
+
+                Assert.Greater(player.Pos.x, startX + 1f,
+                    "a collider that already overlaps the player must not lock movement");
+            }
+            finally
+            {
+                Object.DestroyImmediate(blocker);
+            }
+        }
+
+        [Test]
+        public void SoloRunIsOnePlayer()
+        {
+            SimPlayer player;
+            SimWorld world = NewWorld(out player);
+            Tick(world, InputSnapshot.Neutral, 3);
+            Assert.AreEqual(1, world.Players.Count, "solo run must simulate exactly one player");
         }
 
         static Color Hex(string value)
