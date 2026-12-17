@@ -510,6 +510,24 @@ def check_shot_regression():
     ok("Mathf.Abs(Aim.x) > 0.2f" in sim,
        "facing still flips on a vertical aim")
 
+    # Respawn contract: landing must be flush (a skin-deep landing made the next cast start
+    # touching, the start-inside guard then ignored the floor and the player sank to death), and a
+    # checkpoint respawn may only use a grounded or raycast solid floor, never a fixed y.
+    cw = read("Assets/Scripts/Core/CollisionWorld.cs")
+    ok("feet.y += SimConst.Skin;" in cw and "feet.x -= Mathf.Sign(dx) * SimConst.Skin;" in cw,
+       "landing / wall contact still leaves the body a skin inside the collider")
+    ok("public bool SolidTopBelow(Vector2 from, float maxDistance, out float topY)" in cw
+       and "surface.Kind != SurfaceKind.Solid" in cw,
+       "SolidTopBelow is missing or accepts one-way platforms as safe ground")
+    sw = read("Assets/Scripts/Core/SimWorld.cs")
+    ok("Checkpoint = ResolveCheckpointSpawn(checkpoints[i]);" in sw
+       and "checkpoints[i] + 26f, 0.01f" not in sw,
+       "checkpoint respawn still uses the fixed y = 0.01 position")
+    ok("public Vector2 LastGrounded;" in sim and "LastGrounded = Pos;" in sim,
+       "the player does not record a grounded feet position")
+    ok("[M12] respawn: point=" in sw and "cause=fall" in sw and "cause=damage" in sw,
+       "respawn / death cause diagnostics are missing")
+
     coll = read("Assets/Scripts/Core/CollisionWorld.cs")
     ok("hit.distance <= 0.0001f" in coll and "ignoring it so the player can walk out" in coll,
        "the start-inside-collider lock is not handled")

@@ -38,6 +38,12 @@ namespace M0.Sim
         public float InvulnT;
 
         public bool OnGround;
+
+        /// <summary>Feet of the last frame that was actually standing on a solid surface.</summary>
+        public Vector2 LastGrounded;
+
+        /// <summary>True when the current death came from leaving the level, false for damage.</summary>
+        public bool DiedFromFall;
         public bool JumpHeld;
         public float Coyote;
         public float JumpBuffer;
@@ -74,6 +80,7 @@ namespace M0.Sim
             Spawn = spawn;
             Pos = spawn;
             PrevPos = spawn;
+            LastGrounded = spawn;
             Facing = 1;
 
             for (int i = 0; i < Slots.Length; i++)
@@ -163,7 +170,7 @@ namespace M0.Sim
             InvulnT = 1f;
         }
 
-        public void EnterDeath()
+        public void EnterDeath(bool fromFall = false)
         {
             Downed = false;
             Dead = true;
@@ -173,6 +180,7 @@ namespace M0.Sim
             ReloadT = 0f;
             SwitchT = 0f;
             ReviveProgress = 0f;
+            DiedFromFall = fromFall;
             Deaths++;
         }
 
@@ -181,6 +189,7 @@ namespace M0.Sim
         {
             Pos = at;
             PrevPos = at;
+            LastGrounded = at;
             Vel = Vector2.zero;
             Hp = fullHeal ? MaxHp : MaxHp * 0.6f;
             HurtFlash = 0f;
@@ -465,6 +474,7 @@ namespace M0.Sim
             OnGround = Vel.y <= 0.001f && (downHit || world.Collision.IsGrounded(Pos, Size));
             if (OnGround)
             {
+                LastGrounded = Pos;
                 if (!wasGrounded)
                 {
                     LandT = 0.12f;

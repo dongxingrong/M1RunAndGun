@@ -69,6 +69,9 @@ namespace M0.Sim
         public int WaveTotal;
 
         public Vector2 Checkpoint;
+
+        /// <summary>Stage spawn, used when a checkpoint pad has no safe ground under it.</summary>
+        public Vector2 FallbackSpawn;
         public float CheckpointToastT;
         public int CheckpointIndex;
 
@@ -107,6 +110,7 @@ namespace M0.Sim
             LevelIndex = levelIndex;
             Director = new EncounterDirector(levelIndex);
             Checkpoint = new Vector2(bounds.xMin + 70f, 0.01f);
+            FallbackSpawn = Checkpoint;
             WaveTotal = Director.TotalWaves;
             Blood.Collision = Collision;
         }
@@ -127,6 +131,11 @@ namespace M0.Sim
             checkpoints = xs;
             CheckpointIndex = 0;
             Checkpoint = new Vector2(xs[0], 0.01f);
+        }
+
+        public void SetFallbackSpawn(Vector2 at)
+        {
+            FallbackSpawn = at;
         }
 
         public void Tick(float dt, IList<InputSnapshot> inputs)
@@ -724,6 +733,10 @@ namespace M0.Sim
                     else
                     {
                         player.EnterDeath();
+                        Debug.Log("[M12] death: cause=damage hp=0 at=" + player.Pos.x.ToString("0.0") + ","
+                                  + player.Pos.y.ToString("0.0") + " checkpoint="
+                                  + Checkpoint.x.ToString("0.0") + "," + Checkpoint.y.ToString("0.0")
+                                  + " deaths=" + player.Deaths);
                     }
                 }
 
@@ -762,6 +775,8 @@ namespace M0.Sim
                     if (player.Downed && player.DownT >= SimConst.BleedOutTime)
                     {
                         player.EnterDeath();
+                        Debug.Log("[M12] death: cause=bleedout at=" + player.Pos.x.ToString("0.0") + ","
+                                  + player.Pos.y.ToString("0.0") + " deaths=" + player.Deaths);
                     }
                 }
 
@@ -770,7 +785,12 @@ namespace M0.Sim
                     player.DeadT += dt;
                     if (player.DeadT >= SimConst.RespawnDelay)
                     {
-                        player.FinishRespawn(RespawnPoint(player), false);
+                        Vector2 point = RespawnPoint(player);
+                        player.FinishRespawn(point, false);
+                        Debug.Log("[M12] respawn: point=" + point.x.ToString("0.0") + "," + point.y.ToString("0.0")
+                                  + " floor=" + point.y.ToString("0.0")
+                                  + " cause=" + (player.DiedFromFall ? "fall" : "damage")
+                                  + " deaths=" + player.Deaths);
                     }
                 }
             }
@@ -819,7 +839,7 @@ namespace M0.Sim
                 }
 
                 CheckpointIndex = i;
-                Checkpoint = new Vector2(checkpoints[i] + 26f, 0.01f);
+                Checkpoint = ResolveCheckpointSpawn(checkpoints[i]);
                 CheckpointToastT = 2.4f;
                 for (int p = 0; p < Players.Count; p++)
                 {
@@ -831,6 +851,66 @@ namespace M0.Sim
 
                 break;
             }
+        }
+
+        /// <summary>
+        /// Safe respawn for a checkpoint pad. The old code always used the pad x with a fixed y of
+        /// 0.01, which could drop the body inside a crate (stage 3 pad 1 sat inside the bar counter)
+        /// or over a one-way platform. Preference: the feet of the player who reached the pad while
+        /// standing, then the nearest solid floor under the pad, then the stage spawn.
+        /// </summary>
+        Vector2 ResolveCheckpointSpawn(float x)
+        {
+            float padX = x + 26f;
+            Vector2 best = Vector2.zero;
+            float bestDistance = float.MaxValue;
+            bool found = false;
+
+            for (int i = 0; i < Players.Count; i++)
+            {
+                SimPlayer player = Players[i];
+                if (!player.Active)
+                {
+                    continue;
+                }
+
+                // The recorded feet are by construction standing on a solid surface; only accept a
+                // body that actually walked this pad, otherwise fall through to the raycast.
+                Vector2 feet = player.LastGrounded;
+                if (Mathf.Abs(feet.x - padX) > 400f)
+                {
+                    continue;
+                }
+
+                float distance = Mathf.Abs(feet.x - padX);
+                if (distance >= bestDistance)
+                {
+                    continue;
+                }
+
+                bestDistance = distance;
+                best = feet;
+                found = true;
+            }
+
+            if (found)
+            {
+                Debug.Log("[M12] respawn: point=" + best.x.ToString("0.0") + "," + best.y.ToString("0.0")
+                          + " floor=" + best.y.ToString("0.0") + " cause=grounded");
+                return best;
+            }
+
+            float top;
+            if (Collision.SolidTopBelow(new Vector2(padX, 260f), 420f, out top))
+            {
+                Debug.Log("[M12] respawn: point=" + padX.ToString("0.0") + "," + (top + 2f).ToString("0.0")
+                          + " floor=" + top.ToString("0.0") + " cause=raycast");
+                return new Vector2(padX, top + 2f);
+            }
+
+            Debug.LogWarning("[M12] respawn: point=" + FallbackSpawn.x.ToString("0.0") + ","
+                             + FallbackSpawn.y.ToString("0.0") + " floor=none cause=fallback");
+            return FallbackSpawn;
         }
 
         public Vector2 RespawnPoint(SimPlayer player)
@@ -845,7 +925,10 @@ namespace M0.Sim
                 return;
             }
 
-            player.EnterDeath();
+            player.EnterDeath(true);
+            Debug.Log("[M12] death: cause=fall at=" + player.Pos.x.ToString("0.0") + ","
+                      + player.Pos.y.ToString("0.0") + " boundsYMin=" + Bounds.yMin.ToString("0.0")
+                      + " deaths=" + player.Deaths);
         }
 
         /// <summary>Hitscan shot. Walls, props and enemies are resolved inside the simulation step.</summary>

@@ -51,6 +51,7 @@ namespace M0.Game
             world.BossKind = EnemyKind.Boss3;
             world.BossSpawnX = BossSpawnX;
             world.SetCheckpoints(Checkpoints);
+            world.SetFallbackSpawn(SpawnA);
         }
 
         public static List<PropView> Build(Transform root, SimWorld world, out ArenaGateView gate)

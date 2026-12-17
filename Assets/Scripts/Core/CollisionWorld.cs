@@ -91,6 +91,16 @@ namespace M0.Sim
 
             float move = hitSomething ? Mathf.Min(blocked, Mathf.Abs(dx)) : Mathf.Abs(dx);
             feet.x += Mathf.Sign(dx) * Mathf.Max(0f, move);
+
+            // The cast shape is inset by the skin, so stopping at 'blocked' leaves the body one skin
+            // inside the wall. The next cast then starts touching (distance 0) and the start-inside
+            // guard ignores the block, which is how a player could slide through a wall he had just
+            // bumped into. Snapping back by the skin leaves him flush instead.
+            if (hitSomething && blocked <= Mathf.Abs(dx))
+            {
+                feet.x -= Mathf.Sign(dx) * SimConst.Skin;
+            }
+
             return hitSomething;
         }
 
@@ -163,6 +173,15 @@ namespace M0.Sim
             if (falling)
             {
                 feet.y -= move;
+
+                // Same skin correction as MoveX: landing on 'blocked' put the feet one skin below the
+                // surface, the next downward cast then started at distance 0, the start-inside guard
+                // ignored the floor and the player sank through it - the death/respawn loop.
+                if (hitSomething && blocked <= Mathf.Abs(dy))
+                {
+                    feet.y += SimConst.Skin;
+                }
+
                 grounded = hitSomething;
             }
             else
@@ -250,6 +269,45 @@ namespace M0.Sim
                 RaycastHit2D hit = hits[i];
                 Surface surface;
                 if (!TrySurface(hit.collider, out surface))
+                {
+                    continue;
+                }
+
+                if (hit.distance < best)
+                {
+                    best = hit.distance;
+                    found = true;
+                }
+            }
+
+            if (found)
+            {
+                topY = from.y - best;
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Top of the highest <see cref="SurfaceKind.Solid"/> surface under a point. Used to place a
+        /// respawn: a one-way platform is not safe ground, the player would fall straight through it.
+        /// </summary>
+        public bool SolidTopBelow(Vector2 from, float maxDistance, out float topY)
+        {
+            topY = from.y;
+            if (maxDistance <= 0f)
+            {
+                return false;
+            }
+
+            bool found = false;
+            float best = float.MaxValue;
+            int count = Physics2D.RaycastNonAlloc(from, Vector2.down, hits, maxDistance, Physics2D.AllLayers);
+            for (int i = 0; i < count; i++)
+            {
+                RaycastHit2D hit = hits[i];
+                Surface surface;
+                if (!TrySurface(hit.collider, out surface) || surface.Kind != SurfaceKind.Solid)
                 {
                     continue;
                 }
