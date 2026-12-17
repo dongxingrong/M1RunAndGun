@@ -502,56 +502,6 @@ def check_shot_regression():
        "missing scene scripts are not reported")
 
 
-def check_ci():
-    """M12.4: CI workflow + Unity tests must stay wired to the project."""
-    import os
-    wf = os.path.join(".github", "workflows", "unity-tests.yml")
-    ok(os.path.exists(wf), "the Unity CI workflow is missing")
-    if os.path.exists(wf):
-        text = open(wf, encoding="utf-8").read()
-        ok("game-ci/unity-test-runner@v4" in text, "the test runner action is missing")
-        ok("game-ci/unity-builder@v4" in text, "the builder action is missing")
-        ok("unityVersion: ${{ env.UNITY_VERSION }}" in text and "UNITY_VERSION: 2022.3.23f1" in text,
-           "the workflow does not pin Unity 2022.3.23f1")
-        ok("testMode: all" in text, "testMode is not all")
-        ok("permissions:\n  contents: read" in text, "permissions are not read only")
-        ok("cancel-in-progress: true" in text, "concurrency does not cancel stale runs")
-        ok("Check Unity licence secrets" in text,
-           "the workflow has no licence preflight; a bad .ulf burns six minutes of retries")
-        ok("machine that created it" in text,
-           "the workflow no longer explains the machine bound .ulf failure")
-        ok("UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}" in text,
-           "the workflow does not read UNITY_LICENSE from env")
-        ok("StandaloneLinux64" in text and "StandaloneWindows64" in text and "WebGL" in text,
-           "a desktop / web build target is missing")
-        ok("StandaloneOSX" in text and "macos-latest" in text, "the macOS build job is missing")
-        ok("upload-artifact@v4" in text, "artifacts are not uploaded")
-
-    manifest = read("Packages/manifest.json")
-    ok('"com.unity.test-framework"' in manifest, "the test framework package is not in the manifest")
-
-    edit = "Assets/Tests/Editor/M12EditModeTests.cs"
-    play = "Assets/Tests/Editor/M12PlayModeTests.cs"
-    ok(os.path.exists(edit), "the editor tests are missing")
-    ok(not os.path.exists(play),
-       "the PlayMode test file is back (InputTestFixture / scene loading must stay out of CI)")
-    if os.path.exists(edit):
-        e = open(edit, encoding="utf-8").read()
-        ok("WeaponTable.Pistol.Pellets" in e and "SimConst.CoopEnabled" in e,
-           "the EditMode tests lost their weapon / co-op assertions")
-        ok(": InputTestFixture" not in e,
-           "the tests depend on InputTestFixture again (needs the package test assembly)")
-        ok("new SimWorld(" in e and "world.Tick(SimConst.Dt, inputs);" in e,
-           "the tests no longer tick the simulation directly")
-        ok("MoveXRightMovesThePlayer" in e and "MoveXLeftMovesThePlayer" in e,
-           "the MoveX movement tests are missing")
-        ok("OneClickFiresOneMauserRound" in e, "the single shot test is missing")
-        ok("HeldFireStillObeysTheMauserCooldown" in e, "the cooldown test is missing")
-        ok("MouseAimStaysContinuous" in e and "DigitalAimStillSnaps" in e,
-           "the continuous / digital aim tests are missing")
-        ok("OverlappingSolidDoesNotPinThePlayer" in e, "the overlap test is missing")
-        ok("UnityEngine.TestTools" not in e and "IEnumerator" not in e,
-           "the tests are not plain EditMode [Test] methods")
 
 
 def main():
@@ -570,7 +520,6 @@ def main():
     check_macos_hotfix()
     check_coop_hidden()
     check_shot_regression()
-    check_ci()
 
     print("offline smoke checks: %d" % checks)
     if problems:

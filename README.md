@@ -358,92 +358,6 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 
 ---
 
-### 3.6 CI 自测（GitHub Actions + GameCI）
-
-工作流：`.github/workflows/unity-tests.yml`。测试：`Assets/Tests/Editor/`（**全部 EditMode**，无 asmdef，直接落在 `Assembly-CSharp-Editor`，因此能访问游戏程序集）。
-
-**你只需要做一步：在 GitHub 仓库 `Settings → Secrets and variables → Actions` 加许可证 Secret。**
-
-| 许可证类型 | 需要添加的 Secret |
-| --- | --- |
-| Personal（免费版） | `UNITY_LICENSE` —— 本机 `Unity_lic.ulf` 的**全文**内容（macOS 路径 `~/Library/Application Support/Unity/Unity_lic.ulf`，Windows `C:\ProgramData\Unity\Unity_lic.ulf`） |
-| Pro / Plus | `UNITY_SERIAL`（序列号）+ `UNITY_EMAIL` + `UNITY_PASSWORD` |
-
-工作流通过 `env` 读取这四个 secret，文件里不写任何许可证值；`GITHUB_TOKEN` 由 GitHub 自动注入，用于回写测试检查项。
-
-**触发方式**
-
-- 自动：push 到 `main` 或 `feature/**`、任意 `pull_request`；
-- 手动：仓库 `Actions` → 左侧 **Unity CI** → `Run workflow`（`workflow_dispatch`），选目标分支后运行。macOS 构建（`Build StandaloneOSX`）**只在手动触发时**运行，且 `continue-on-error`，不会拖红整条流水线。
-
-**任务结构**
-
-| job | runner | 内容 |
-| --- | --- | --- |
-| `Unity tests (EditMode)` | `ubuntu-latest` | 许可证前置校验 → `game-ci/unity-test-runner@v4`，`testMode: all`，结果上传为 artifact `unity-test-results` |
-| `Build StandaloneLinux64` / `StandaloneWindows64` / `WebGL` | `ubuntu-latest` | `game-ci/unity-builder@v4`，构建目录上传为 `build-<平台>` |
-| `Build StandaloneOSX (manual)` | `macos-latest` | 仅手动触发，`continue-on-error: true` |
-
-`concurrency` 已开启取消旧任务，`permissions` 仅 `contents: read`。
-
-**测试覆盖（全部 EditMode，`[Test]`，不启动场景、不注入设备、不渲染）**
-
-测试直接 `new SimWorld(LevelOne.Bounds, 1)` + `LevelOne.ApplyWorld` + `new SimPlayer(0, spawn)`，然后喂 `InputSnapshot` 调 `world.Tick(SimConst.Dt, inputs)`，也就是出问题的那条链路本身。
-
-| 类别 | 用例 |
-| --- | --- |
-| 武器表 | MAUSER 1 弹丸 / 0° 散布、THOMPSON 1 弹丸、ARISAKA 7 弹丸、只有霰弹有散布 |
-| 单人收敛 | `SimConst.CoopEnabled == false`；世界只模拟 1 名玩家 |
-| 移动 | `MoveX = +1` / `-1` 各推进 6 tick 后 `Pos.x` 相应增减；`MoveX = 0` 水平不漂移 |
-| 射击 | 单次 `FirePressed` → `ShotsFired +1`、1 子弹、1 弹道；按住 6 tick 仍只 1 发（0.26 s 冷却） |
-| 瞄准 | `SnapAim=false` 时 `Aim` 不停在 45° 整数倍且为单位向量；`SnapAim=true` 时恰好落在 45° 上 |
-| 碰撞 | 在玩家身上叠 `BoxCollider2D + Surface(Solid)` 后仍能移动（出生重叠不锁死） |
-| 其他 | 默认键位 A/D/Space/J（走重绑解析表）、`ArtSpec` 三个关键色值、`ArtLibrary.VfxCellU == 32` |
-
-之所以全部改成 EditMode 直构 + 直接 Tick：`InputTestFixture` 位于 Input System 包自身的测试程序集，`Assembly-CSharp-Editor` 里往往拿不到该引用；PlayMode 测试放在 `Assets/Tests/Editor` 也可能不被 PlayMode runner 发现。这两点都会让 CI 直接编译/发现失败。
-
-**版本说明**：`com.unity.test-framework` 固定为 `1.1.33`，即 Unity 2022.3 自带版本，不需要额外解析。工程是 **2022.3.23f1c1（国内版）**，GameCI 镜像一般提供国际版 `2022.3.23f1`。若 CI 报 license 或版本不存在：
-
-1. 先用 `workflow_dispatch` 重跑一次确认是偶发授权问题；
-2. 仍失败就把 `runs-on` 换成 self-hosted 的 macOS runner（你本机已激活的 Unity 2022.3.23f1c1），并在 `with:` 里加 `customParameters` 或用 `game-ci/unity-builder@v4` 的 `buildMethod`；
-3. 私有仓库的 Unity 授权每 30 天需要重新导出 `.ulf` 更新 Secret。
-
-> 测试 C# 在本地沙箱内没有 Roslyn/Unity，无法真编译（只做了语法树校验）。**首次 CI 运行可能暴露编译错误**，按 Actions 日志修即可，不影响游戏本体。
-
-#### 3.6.1 首次实跑结果（2026-12-17）：卡在许可证，不是代码
-
-`Unity tests` 两个 job 都在 `Run tests` 步骤失败，日志包 `logs_135023841155.zip` 里的首错（`4_Run tests.txt`）：
-
-```text
-Unity Editor version:    2022.3.23f1 (dbb3f7c5b5c6)
-[Licensing::Module] Loading manual activation license file UnityLicenseFile.ulf.
-[Licensing::Client] Error: Code 400 while processing request (status: TimeStamp validation failed)
-Unclassified error occured while trying to activate license.
-[ERROR] Error: Docker run exited with code 1.
-```
-
-- 全程 **没有任何 `error CS`**，也没有 `Unity Test Runner` 输出 —— Unity 从未启动，编译与测试一个都没跑；
-- 该 run 的 ref 是 `refs/pull/9/merge` = `03c564b`（`5a2810d` 合入 `5df5f82`），也就是**重构前**那版，所以 `InputTestFixture` 的 CS0246 风险这轮根本没被触发；
-- 激活重试 5 次（20/40/80/160 s）后放弃，总耗时约 6.5 分钟，与“6 分钟失败”的 job 吻合；1 分钟失败的另一个 job 是同一类授权失败，只是没有走完重试链；
-- 前面的 `Unable to update licenses. Errors: No ULF license found.,Token not found in cache` 表示**没有 Pro 序列号**可用，于是退回手工 `.ulf`，而该 `.ulf` 的 `TimeStamp validation failed`。
-
-**原因**：Personal 版 `.ulf` 是**机器绑定**的。你在 macOS 上导出的 `Unity_lic.ulf` 无法激活 `unityci/editor` 的 Linux 容器。三条出路：
-
-1. **（推荐，免费）在容器镜像里重新生成 Linux `.ulf`**：
-   ```bash
-   docker run --rm -v "$PWD/license:/license" unityci/editor:ubuntu-2022.3.23f1-linux-il2cpp-3 \
-     unity-editor -batchmode -nographics -createManualActivationFile -logFile - -quit
-   # 用生成的 .alf 到 license.unity3d.com 换回 Unity_v2022.3.23f1.ulf，
-   # 再把 .ulf 全文写入 GitHub Secret UNITY_LICENSE
-   ```
-2. **Pro/Plus 座位**：改用 `UNITY_SERIAL` + `UNITY_EMAIL` + `UNITY_PASSWORD`，不需要 `.ulf`；
-3. **self-hosted macOS runner**：在你本机已激活的 Unity 上跑，把 `runs-on:` 改成你的 runner 标签，并去掉/保留许可证 env 均可（本机已激活）。
-
-工作流已加**前置校验** step：没有任何许可证 Secret 时 5 秒内 `::error::` 直接失败，不再浪费 6 分钟重试。
-
-
----
-
 ## 4. 工程结构
 
 ```text
@@ -513,7 +427,7 @@ ProjectSettings/               # ProjectVersion 2022.3.23f1、M12 Player Setting
 14. **第三关背景是运行时绘制的大贴图**：Paramount / HqTop 1800×360、Backstage 1600×360，首次进入有一次创建开销（F1 面板可观测到单帧尖峰）。
 15. **字幕不做逐行淡入**：整段匀速滚动，进入 0.8 s 后才允许确认。
 16. **敌人视图池按 `ArtId` 分组**：池上限等于单关峰值同种敌人数；跨关不清空（无泄漏，但内存不回落）。
-17. **`EditorBuildSettings.asset` 由编辑器生成**：仓库里没有该文件，所以「场景列表正确」只能在编辑器 / CI 的 Unity 里证伪。
+17. **`EditorBuildSettings.asset` 由编辑器生成**：仓库里没有该文件，所以「场景列表正确」只能在编辑器里真编译、真进 Play 验证。
 
 ---
 
