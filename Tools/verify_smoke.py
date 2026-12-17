@@ -502,6 +502,45 @@ def check_shot_regression():
        "missing scene scripts are not reported")
 
 
+def check_ci():
+    """M12.4: CI workflow + Unity tests must stay wired to the project."""
+    import os
+    wf = os.path.join(".github", "workflows", "unity-tests.yml")
+    ok(os.path.exists(wf), "the Unity CI workflow is missing")
+    if os.path.exists(wf):
+        text = open(wf, encoding="utf-8").read()
+        ok("game-ci/unity-test-runner@v4" in text, "the test runner action is missing")
+        ok("game-ci/unity-builder@v4" in text, "the builder action is missing")
+        ok("unityVersion: ${{ env.UNITY_VERSION }}" in text and "UNITY_VERSION: 2022.3.23f1" in text,
+           "the workflow does not pin Unity 2022.3.23f1")
+        ok("testMode: all" in text, "testMode is not all")
+        ok("permissions:\n  contents: read" in text, "permissions are not read only")
+        ok("cancel-in-progress: true" in text, "concurrency does not cancel stale runs")
+        ok("UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}" in text,
+           "the workflow does not read UNITY_LICENSE from env")
+        ok("StandaloneLinux64" in text and "StandaloneWindows64" in text and "WebGL" in text,
+           "a desktop / web build target is missing")
+        ok("StandaloneOSX" in text and "macos-latest" in text, "the macOS build job is missing")
+        ok("upload-artifact@v4" in text, "artifacts are not uploaded")
+
+    manifest = read("Packages/manifest.json")
+    ok('"com.unity.test-framework"' in manifest, "the test framework package is not in the manifest")
+
+    edit = "Assets/Tests/Editor/M12EditModeTests.cs"
+    play = "Assets/Tests/Editor/M12PlayModeTests.cs"
+    ok(os.path.exists(edit) and os.path.exists(play), "the editor tests are missing")
+    if os.path.exists(edit) and os.path.exists(play):
+        e = open(edit, encoding="utf-8").read()
+        t = open(play, encoding="utf-8").read()
+        ok("WeaponTable.Pistol.Pellets" in e and "SimConst.CoopEnabled" in e,
+           "the EditMode tests lost their weapon / co-op assertions")
+        ok("InputTestFixture" in t, "the PlayMode tests no longer use InputTestFixture")
+        ok("KeyboardDMovesThePlayer" in t and "OneClickFiresOneMauserRound" in t,
+           "the movement / single shot PlayMode tests are missing")
+        ok("MouseAimIsContinuous" in t, "the continuous aim PlayMode test is missing")
+        ok("OverlappingSolidDoesNotLockThePlayer" in t, "the overlap PlayMode test is missing")
+
+
 def main():
     check_stages()
     check_campaign()
@@ -518,6 +557,7 @@ def main():
     check_macos_hotfix()
     check_coop_hidden()
     check_shot_regression()
+    check_ci()
 
     print("offline smoke checks: %d" % checks)
     if problems:

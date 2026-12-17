@@ -358,6 +358,49 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 
 ---
 
+### 3.6 CI 自测（GitHub Actions + GameCI）
+
+工作流：`.github/workflows/unity-tests.yml`。测试：`Assets/Tests/Editor/`（EditMode + PlayMode，无 asmdef，直接落在 `Assembly-CSharp-Editor`，因此能访问游戏程序集）。
+
+**你只需要做一步：在 GitHub 仓库 `Settings → Secrets and variables → Actions` 加许可证 Secret。**
+
+| 许可证类型 | 需要添加的 Secret |
+| --- | --- |
+| Personal（免费版） | `UNITY_LICENSE` —— 本机 `Unity_lic.ulf` 的**全文**内容（macOS 路径 `~/Library/Application Support/Unity/Unity_lic.ulf`，Windows `C:\ProgramData\Unity\Unity_lic.ulf`） |
+| Pro / Plus | `UNITY_SERIAL`（序列号）+ `UNITY_EMAIL` + `UNITY_PASSWORD` |
+
+工作流通过 `env` 读取这四个 secret，文件里不写任何许可证值；`GITHUB_TOKEN` 由 GitHub 自动注入，用于回写测试检查项。
+
+**触发方式**
+
+- 自动：push 到 `main` 或 `feature/**`、任意 `pull_request`；
+- 手动：仓库 `Actions` → 左侧 **Unity CI** → `Run workflow`（`workflow_dispatch`），选目标分支后运行。macOS 构建（`Build StandaloneOSX`）**只在手动触发时**运行，且 `continue-on-error`，不会拖红整条流水线。
+
+**任务结构**
+
+| job | runner | 内容 |
+| --- | --- | --- |
+| `Unity tests` | `ubuntu-latest` | `game-ci/unity-test-runner@v4`，`testMode: all`，结果上传为 artifact `unity-test-results` |
+| `Build StandaloneLinux64` / `StandaloneWindows64` / `WebGL` | `ubuntu-latest` | `game-ci/unity-builder@v4`，构建目录上传为 `build-<平台>` |
+| `Build StandaloneOSX (manual)` | `macos-latest` | 仅手动触发，`continue-on-error: true` |
+
+`concurrency` 已开启取消旧任务，`permissions` 仅 `contents: read`。
+
+**测试覆盖**
+
+- EditMode：MAUSER 1 弹丸 / 0° 散布、THOMPSON 1 弹丸、ARISAKA 7 弹丸、`SimConst.CoopEnabled == false`、默认键位 A/D/Space/J、`ArtSpec` 三个关键色值、`ArtLibrary.VfxCellU == 32`、`InputSnapshot.SnapAim` 默认为 false。
+- PlayMode（`InputTestFixture` 注入键盘/鼠标，`-batchmode -nographics` 可跑）：按 D 30 帧后 `Pos.x` 增加、按 A 后减少；单击一次 MAUSER 只产生 1 发（`ShotsFired +1`、1 颗子弹、1 条弹道）；鼠标瞄准角不落在 45° 的整数倍上（连续瞄准）；在玩家身上叠一个 `Surface(Solid)` 碰撞体后仍能移动（出生重叠不锁死）；按 `F2` 后玩家数仍为 1。
+
+**版本说明**：工程是 **2022.3.23f1c1（国内版）**，GameCI 镜像一般提供国际版 `2022.3.23f1`。若 CI 报 license 或版本不存在：
+
+1. 先用 `workflow_dispatch` 重跑一次确认是偶发授权问题；
+2. 仍失败就把 `runs-on` 换成 self-hosted 的 macOS runner（你本机已激活的 Unity 2022.3.23f1c1），并在 `with:` 里加 `customParameters` 或用 `game-ci/unity-builder@v4` 的 `buildMethod`；
+3. 私有仓库的 Unity 授权每 30 天需要重新导出 `.ulf` 更新 Secret。
+
+> 测试 C# 在本地沙箱内没有 Roslyn/Unity，无法真编译（只做了语法树校验）。**首次 CI 运行可能暴露编译错误**（例如 `InputTestFixture` 的命名空间、PlayMode 内的 API 差异），按 Actions 日志修即可，不影响游戏本体。
+
+---
+
 ## 4. 工程结构
 
 ```text
