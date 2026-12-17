@@ -426,7 +426,8 @@ namespace M0.Game
 
         void DrawPlayerPanels()
         {
-            for (int i = 0; i < Root.Players.Count; i++)
+            int panelCount = SimConst.CoopEnabled ? Root.Players.Count : Mathf.Min(1, Root.Players.Count);
+            for (int i = 0; i < panelCount; i++)
             {
                 SimPlayer p = Root.Players[i];
                 float top = Safe + i * 70f;
@@ -770,7 +771,8 @@ namespace M0.Game
 
         void DrawJoinHint()
         {
-            if (Root.Players.Count >= 2
+            if (!SimConst.CoopEnabled
+                || Root.Players.Count >= 2
                 || (Root.World != null && (Root.World.BossActive || Root.World.BossDefeated)))
             {
                 return;
@@ -830,7 +832,10 @@ namespace M0.Game
             Paper(panel);
             GUI.Label(U(Safe + 10f, 301f, 300f, 14f, s), "P1  A/D RUN  SPACE JUMP x2  SHIFT DASH  CTRL ROLL", small);
             GUI.Label(U(Safe + 10f, 315f, 300f, 14f, s), "    1/2/3 WEAPON  R RELOAD  G MOLOTOV  MOUSE FIRE", small);
-            GUI.Label(U(Safe + 10f, 329f, 300f, 14f, s), "P2  F2 JOIN  ARROWS AIM  ENTER FIRE   F1 HELP+PERF", small);
+            GUI.Label(U(Safe + 10f, 329f, 300f, 14f, s),
+                SimConst.CoopEnabled
+                    ? "P2  F2 JOIN  ARROWS AIM  ENTER FIRE   F1 HELP+PERF"
+                    : "    F1 HELP+PERF   F3 ART   MOUSE AIM", small);
         }
 
         void DrawFoldedHint()
@@ -1167,8 +1172,12 @@ namespace M0.Game
             GUI.Label(U(252f, 148f, 120f, 22f, s), killsText, heading);
             GUI.Label(U(252f, 172f, 120f, 22f, s), accuracyText, heading);
 
-            string coop;
-            if (!Root.HasSecondPlayer)
+            string coop = null;
+            if (!SimConst.CoopEnabled)
+            {
+                coop = null;
+            }
+            else if (!Root.HasSecondPlayer)
             {
                 coop = "SOLO RUN   -   P2 DID NOT JOIN";
             }
@@ -1186,7 +1195,10 @@ namespace M0.Game
                 coop = coopText;
             }
 
-            GUI.Label(U(128f, 200f, 220f, 16f, s), coop, small);
+            if (coop != null)
+            {
+                GUI.Label(U(128f, 200f, 220f, 16f, s), coop, small);
+            }
 
             Rect stamp = U(372f, 122f, 168f, 62f, s);
             Paper(stamp);

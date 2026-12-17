@@ -37,6 +37,8 @@ namespace M0.Sim
         }
 
         /// <summary>Moves the feet position horizontally, stopping at solid geometry.</summary>
+        static bool loggedStartInside;
+
         public bool MoveX(ref Vector2 feet, Vector2 size, float dx)
         {
             if (Mathf.Abs(dx) <= 0f)
@@ -63,6 +65,20 @@ namespace M0.Sim
                 // One-way platforms never block horizontal movement.
                 if (surface.Kind == SurfaceKind.OneWay)
                 {
+                    continue;
+                }
+
+                // Already overlapping (bad spawn / teleport): blocking here would pin the player
+                // forever, so let them walk out of it instead.
+                if (hit.distance <= 0.0001f)
+                {
+                    if (!loggedStartInside)
+                    {
+                        loggedStartInside = true;
+                        Debug.LogWarning("[M12] move: starting inside collider '" + hit.collider.name
+                                         + "'; ignoring it so the player can walk out.");
+                    }
+
                     continue;
                 }
 
@@ -120,6 +136,20 @@ namespace M0.Sim
                     {
                         continue;
                     }
+                }
+
+                // Already overlapping (bad spawn / teleport): blocking here would pin the player
+                // forever, so let them walk out of it instead.
+                if (hit.distance <= 0.0001f)
+                {
+                    if (!loggedStartInside)
+                    {
+                        loggedStartInside = true;
+                        Debug.LogWarning("[M12] move: starting inside collider '" + hit.collider.name
+                                         + "'; ignoring it so the player can walk out.");
+                    }
+
+                    continue;
                 }
 
                 if (hit.distance < blocked)

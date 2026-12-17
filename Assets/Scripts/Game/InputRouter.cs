@@ -27,15 +27,11 @@ namespace M0.Game
         Vector2 lastAim = Vector2.right;
 #if ENABLE_INPUT_SYSTEM
         bool aimLocked;
-
-        // M12 hotfix: on the macOS standalone the Runtime Input System action layer received the
-        // mouse but no keyboard control at all ("keyboard dead, mouse fine"). The action map stays
-        // the primary source of truth (it carries the rebinds); these fields let the router notice
-        // that physically held keys are invisible to it and fall back to raw key polling.
-        bool rawKeyboard;
-        float rawProbe;
-        static bool loggedRawFallback;
+        float logT;
         static bool loggedMissingKeyboard;
+
+        /// <summary>Set false to silence the per-second [M12] keys line.</summary>
+        public static bool KeyboardLog = true;
 #endif
 
         /// <summary>
@@ -157,7 +153,7 @@ namespace M0.Game
 
             if (kb == null)
             {
-                // No keyboard device at all: keep the mouse usable instead of freezing the player.
+                // No keyboard device: keep aim + fire alive and say so once.
                 Mouse only = Mouse.current;
                 if (only != null)
                 {
@@ -172,18 +168,54 @@ namespace M0.Game
                                      + "mouse aim + fire still sampled.");
                 }
             }
-            else if (rawKeyboard)
-            {
-                s = SampleRawKeyboard(playerPos, kb);
-            }
             else
             {
-                ApplyBoundKeyboard(ref s);
-                ProbeActionLayer(kb, s);
+                // Main path: read the device directly. The rebindable part is the Key table, which
+                // is rebuilt from the bindings after every rebind, so this no longer depends on the
+                // Input System action state resolving a keyboard control.
+                InputBindings.KeySet keys = InputBindings.Keys;
+                bool left = Held(kb, keys.Left);
+                bool right = Held(kb, keys.Right);
+                s.MoveX = (right ? 1f : 0f) - (left ? 1f : 0f);
+                s.JumpHeld = Held(kb, keys.Jump);
+                s.JumpPressed = Down(kb, keys.Jump);
+                s.DashPressed = Down(kb, keys.Dash);
+                s.RollPressed = Down(kb, keys.Roll);
+                s.ReloadPressed = Down(kb, keys.Reload);
+                s.MolotovPressed = Down(kb, keys.Molotov);
+
+                Mouse mouse = Mouse.current;
+                s.FireHeld = (mouse != null && mouse.leftButton.isPressed) || Held(kb, keys.Fire);
+                s.FirePressed = (mouse != null && mouse.leftButton.wasPressedThisFrame)
+                                || Down(kb, keys.Fire);
+
+                if (Down(kb, keys.Slot1))
+                {
+                    s.SwitchSlot = 0;
+                }
+                else if (Down(kb, keys.Slot2))
+                {
+                    s.SwitchSlot = 1;
+                }
+                else if (Down(kb, keys.Slot3))
+                {
+                    s.SwitchSlot = 2;
+                }
+
+                if (Down(kb, keys.Prev))
+                {
+                    s.CycleWeapon = -1;
+                }
+                else if (Down(kb, keys.Next))
+                {
+                    s.CycleWeapon = 1;
+                }
+
+                LogRawKeyboard(kb, keys, s.MoveX);
             }
 
-            Mouse mouse = Mouse.current;
-            if (mouse != null)
+            Mouse aimMouse = Mouse.current;
+            if (aimMouse != null)
             {
                 Vector2 aim = MouseAim(playerPos);
                 if (aim.sqrMagnitude > 0.0001f)
@@ -191,9 +223,8 @@ namespace M0.Game
                     lastAim = aim;
                 }
             }
-            else if (kb != null && !rawKeyboard)
+            else if (kb != null)
             {
-                float ax = s.MoveX;
                 float ay = 0f;
                 if (kb.wKey.isPressed)
                 {
@@ -205,150 +236,57 @@ namespace M0.Game
                     ay -= 1f;
                 }
 
-                if (Mathf.Abs(ax) + Mathf.Abs(ay) > 0.01f)
+                if (Mathf.Abs(s.MoveX) + Mathf.Abs(ay) > 0.01f)
                 {
-                    lastAim = new Vector2(ax, ay);
+                    lastAim = new Vector2(s.MoveX, ay);
                 }
+
+                s.SnapAim = true;
             }
 
-            s.Aim = SimConst.Snap8(lastAim);
+            // Continuous: the cursor direction goes straight into the simulation, so bullets leave
+            // at any angle. Only the torso frames snap, and only digital input requests Snap8.
+            s.Aim = lastAim;
             return s;
         }
 
-        /// <summary>The rebindable half: every value comes from InputBindings.</summary>
-        static void ApplyBoundKeyboard(ref InputSnapshot s)
+        static bool Held(Keyboard kb, Key key)
         {
-            s.MoveX = InputBindings.KeyMove.ReadValue<float>();
-            s.JumpHeld = InputBindings.KeyJump.IsPressed();
-            s.JumpPressed = InputBindings.KeyJump.WasPressedThisFrame();
-            s.DashPressed = InputBindings.KeyDash.WasPressedThisFrame();
-            s.RollPressed = InputBindings.KeyRoll.WasPressedThisFrame();
-            s.FireHeld = InputBindings.KeyFire.IsPressed();
-            s.FirePressed = InputBindings.KeyFire.WasPressedThisFrame();
-
-            if (InputBindings.KeySlot1.WasPressedThisFrame())
-            {
-                s.SwitchSlot = 0;
-            }
-            else if (InputBindings.KeySlot2.WasPressedThisFrame())
-            {
-                s.SwitchSlot = 1;
-            }
-            else if (InputBindings.KeySlot3.WasPressedThisFrame())
-            {
-                s.SwitchSlot = 2;
-            }
-
-            if (InputBindings.KeyPrev.WasPressedThisFrame())
-            {
-                s.CycleWeapon = -1;
-            }
-            else if (InputBindings.KeyNext.WasPressedThisFrame())
-            {
-                s.CycleWeapon = 1;
-            }
-
-            s.ReloadPressed = InputBindings.KeyReload.WasPressedThisFrame();
-            s.MolotovPressed = InputBindings.KeyMolotov.WasPressedThisFrame();
+            return key != Key.None && kb[key].isPressed;
         }
 
-        /// <summary>
-        /// Watchdog: keys are physically down but the action layer reports a fully neutral frame.
-        /// After 0.35 s of that the router switches to raw key polling for the rest of the session
-        /// and logs it, so a broken binding layer can never lock the player out again.
-        /// </summary>
-        void ProbeActionLayer(Keyboard kb, InputSnapshot s)
+        static bool Down(Keyboard kb, Key key)
         {
-            if (rawKeyboard)
-            {
-                return;
-            }
-
-            bool keyDown = kb.aKey.isPressed || kb.dKey.isPressed || kb.spaceKey.isPressed
-                           || kb.leftShiftKey.isPressed || kb.leftCtrlKey.isPressed
-                           || kb.rKey.isPressed || kb.gKey.isPressed || kb.jKey.isPressed
-                           || kb.qKey.isPressed || kb.eKey.isPressed
-                           || kb.digit1Key.isPressed || kb.digit2Key.isPressed || kb.digit3Key.isPressed;
-
-            // Fire is deliberately excluded: it has a mouse binding, so it says nothing about the
-            // keyboard controls that are being probed here.
-            bool neutral = Mathf.Abs(s.MoveX) < 0.01f && !s.JumpHeld
-                           && !s.JumpPressed && !s.DashPressed && !s.RollPressed
-                           && s.SwitchSlot < 0 && s.CycleWeapon == 0
-                           && !s.ReloadPressed && !s.MolotovPressed;
-
-            if (rawKeyboard || !keyDown || !neutral)
-            {
-                rawProbe = 0f;
-                return;
-            }
-
-            rawProbe += Time.unscaledDeltaTime;
-            if (rawProbe < 0.35f)
-            {
-                return;
-            }
-
-            rawKeyboard = true;
-            if (!loggedRawFallback)
-            {
-                loggedRawFallback = true;
-                Debug.LogWarning("[M12] Keyboard keys are held but the Input System actions read "
-                                 + "neutral for 0.35 s; falling back to raw key polling.");
-            }
+            return key != Key.None && kb[key].wasPressedThisFrame;
         }
 
-        /// <summary>Raw polling fallback; same defaults as the shipped bindings, no rebinds.</summary>
-        InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)
+        /// <summary>One raw keyboard line per second so a build's Player.log shows what the device sees.</summary>
+        void LogRawKeyboard(Keyboard kb, InputBindings.KeySet keys, float moveX)
         {
-            InputSnapshot s = InputSnapshot.Neutral;
-            float x = 0f;
-            if (kb.aKey.isPressed)
+            if (!KeyboardLog)
             {
-                x -= 1f;
+                return;
             }
 
-            if (kb.dKey.isPressed)
+            logT -= Time.unscaledDeltaTime;
+            if (logT > 0f)
             {
-                x += 1f;
+                return;
             }
 
-            s.MoveX = x;
-            s.JumpHeld = kb.spaceKey.isPressed;
-            s.JumpPressed = kb.spaceKey.wasPressedThisFrame;
-            s.DashPressed = kb.leftShiftKey.wasPressedThisFrame;
-            s.RollPressed = kb.leftCtrlKey.wasPressedThisFrame;
-            s.ReloadPressed = kb.rKey.wasPressedThisFrame;
-            s.MolotovPressed = kb.gKey.wasPressedThisFrame;
-
-            Mouse mouse = Mouse.current;
-            s.FireHeld = (mouse != null && mouse.leftButton.isPressed) || kb.jKey.isPressed;
-            s.FirePressed = (mouse != null && mouse.leftButton.wasPressedThisFrame)
-                            || kb.jKey.wasPressedThisFrame;
-
-            if (kb.digit1Key.wasPressedThisFrame)
-            {
-                s.SwitchSlot = 0;
-            }
-            else if (kb.digit2Key.wasPressedThisFrame)
-            {
-                s.SwitchSlot = 1;
-            }
-            else if (kb.digit3Key.wasPressedThisFrame)
-            {
-                s.SwitchSlot = 2;
-            }
-
-            if (kb.qKey.wasPressedThisFrame)
-            {
-                s.CycleWeapon = -1;
-            }
-            else if (kb.eKey.wasPressedThisFrame)
-            {
-                s.CycleWeapon = 1;
-            }
-
-            return s;
+            logT = 1f;
+            Debug.Log("[M12] keys: a=" + kb[Key.A].isPressed
+                      + " d=" + kb[Key.D].isPressed
+                      + " space=" + kb[Key.Space].isPressed
+                      + " shift=" + kb[Key.LeftShift].isPressed
+                      + " ctrl=" + kb[Key.LeftCtrl].isPressed
+                      + " r=" + kb[Key.R].isPressed
+                      + " g=" + kb[Key.G].isPressed
+                      + " j=" + kb[Key.J].isPressed
+                      + " move=" + moveX
+                      + " bound=" + keys.Left + "/" + keys.Right + "/" + keys.Jump
+                      + " any=" + kb.anyKey.isPressed
+                      + " focused=" + Application.isFocused);
         }
 
         InputSnapshot SampleArrows()
@@ -358,6 +296,7 @@ namespace M0.Game
             if (kb == null)
             {
                 s.Aim = SimConst.Snap8(lastAim);
+                s.SnapAim = true;
                 return s;
             }
 
@@ -413,6 +352,7 @@ namespace M0.Game
             }
 
             s.Aim = SimConst.Snap8(lastAim);
+            s.SnapAim = true;
             return s;
         }
 
@@ -423,6 +363,7 @@ namespace M0.Game
             if (pad == null)
             {
                 s.Aim = SimConst.Snap8(lastAim);
+                s.SnapAim = true;
                 return s;
             }
 
@@ -458,6 +399,7 @@ namespace M0.Game
             }
 
             s.Aim = SimConst.Snap8(lastAim);
+            s.SnapAim = true;
             return s;
         }
 
@@ -788,7 +730,8 @@ namespace M0.Game
                 }
             }
 
-            s.Aim = SimConst.Snap8(lastAim);
+            // Legacy backend: mouse aim is continuous too; digital keys only produce 8 directions.
+            s.Aim = lastAim;
             return s;
         }
 

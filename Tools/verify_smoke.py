@@ -383,14 +383,175 @@ def check_macos_hotfix():
     ok("InputSettings.BackgroundBehavior.IgnoreFocus" in router,
        "the Input System still disables devices when the window loses focus")
     ok("[M12] input: new Input System" in router, "builds no longer log the input backend")
-    ok("void ProbeActionLayer(Keyboard kb, InputSnapshot s)" in router,
-       "the dead-action watchdog is missing")
-    ok("InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)" in router,
-       "the raw keyboard fallback is missing")
-    ok("rawKeyboard" in router and "loggedRawFallback" in router, "the fallback state is missing")
+    ok("InputSnapshot SampleRawKeyboard(Vector2 playerPos, Keyboard kb)" not in router,
+       "the router still gates keyboard input on the action layer")
+    ok("InputBindings.KeySet keys = InputBindings.Keys;" in router,
+       "the keyboard main path does not read the resolved Key table")
+    ok("static bool Held(Keyboard kb, Key key)" in router
+       and "static bool Down(Keyboard kb, Key key)" in router,
+       "the direct Keyboard.current readers are missing")
+    ok("void LogRawKeyboard(Keyboard kb, InputBindings.KeySet keys, float moveX)" in router,
+       "the per-second raw keyboard diagnostic is missing")
+    ok("[M12] keys: a=" in router, "the diagnostic line does not print key states")
+    ok("Keyboard.current is NULL" in router, "the missing-keyboard warning is gone")
     root = read("Assets/Scripts/Game/GameRoot.cs")
     ok("InputRouter.ConfigureForStandalone();" in root,
        "GameRoot does not configure the input backend at boot")
+
+    bindings = read("Assets/Scripts/Game/InputBindings.cs")
+    ok("public struct KeySet" in bindings, "the resolved key table is missing")
+    ok("Key.Resolve" not in bindings and "static Key Resolve(InputAction action" in bindings,
+       "bindings are not resolved to keys")
+    ok("binding.effectivePath" in bindings, "rebinds are not honoured by the key table")
+    ok("public static void MarkKeysDirty()" in bindings, "rebind changes do not refresh keys")
+    ok(bindings.count("MarkKeysDirty();") >= 3,
+       "not every rebind / override path refreshes the key table")
+
+    snap = read("Assets/Scripts/Core/InputSnapshot.cs")
+    ok("public bool SnapAim;" in snap, "InputSnapshot has no SnapAim flag")
+    player = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;" in player,
+       "solo mouse aim is still snapped to 8 directions in the simulation")
+    ok("s.SnapAim = true;" in router, "digital aim no longer requests the 45 degree wheel")
+
+
+def check_coop_hidden():
+    """M12.2: co-op (P2) is hidden behind one switch; solo flow must stay intact."""
+    sim = read("Assets/Scripts/Core/SimConst.cs")
+    ok("public const bool CoopEnabled = false;" in sim,
+       "co-op is not behind a single off switch")
+
+    world = read("Assets/Scripts/Core/SimWorld.cs")
+    ok("SimConst.CoopEnabled && activeCount > 0" in world,
+       "solo death can still enter the downed / rescue flow")
+    ok("SimConst.CoopEnabled ? 1f + 0.35f * Mathf.Max(0, Players.Count - 1) : 1f" in world,
+       "enemy HP still uses the co-op 1.35x scaling")
+    ok("? 1f + 0.2f * Mathf.Max(0, Players.Count - 1)" in world,
+       "enemy damage still uses the co-op 1.2x scaling")
+
+    root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("if (!SimConst.CoopEnabled || players.Count >= 2)" in root,
+       "P2 can still join while co-op is hidden")
+
+    hud = read("Assets/Scripts/Game/Hud.cs")
+    ok("if (!SimConst.CoopEnabled\n                || Root.Players.Count >= 2" in hud,
+       "the PLAYER 2 join banner is still shown")
+    ok("int panelCount = SimConst.CoopEnabled ? Root.Players.Count : Mathf.Min(1, Root.Players.Count);" in hud,
+       "a second player panel can still be drawn")
+    ok("string coop = null;" in hud and "if (coop != null)" in hud,
+       "the results page co-op status line is not gated behind the null check")
+    ok("SimConst.CoopEnabled\n                    ? \"P2  F2 JOIN" in hud,
+       "the help strip still advertises P2")
+
+    settings = read("Assets/Scripts/Game/SettingsPanel.cs")
+    ok("if (SimConst.CoopEnabled" in settings and "GAMEPAD" in settings,
+       "the gamepad rebind page is not gated")
+    ok("if (!SimConst.CoopEnabled && profile != BindingProfile.Keyboard)" in settings,
+       "the gamepad rebind page can still be selected")
+
+
+def check_shot_regression():
+    """M12.3: one click must fire one round; only the shotgun spreads into pellets."""
+    weapons = read("Assets/Scripts/Core/WeaponDef.cs")
+    ok('WeaponId.Pistol, "MAUSER", "mauser", 18f, 1, 0f,' in weapons,
+       "the pistol is no longer a single pellet, zero spread weapon")
+    ok('WeaponId.Thompson, "THOMPSON", "mp18", 10f, 1, 2.4f,' in weapons,
+       "the Thompson is no longer a single pellet weapon")
+    ok('WeaponId.Shotgun, "ARISAKA", "arisa", 11f, 7, 8.5f,' in weapons,
+       "the shotgun pellet / spread row changed")
+
+    player = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("bool wantFire = input.FirePressed || (def.Auto && input.FireHeld);" in player,
+       "the fire gate changed; a semi-auto may now repeat")
+    ok("if (!wantFire || FireCd > 0f)" in player,
+       "the fire cooldown no longer guards repeated ticks")
+    ok("FireCd = def.Interval;" in player, "the shot no longer starts the weapon cooldown")
+    ok("world.SpawnShot(this, def);" in player and "world.SpawnShot" in player,
+       "SpawnShot is missing")
+
+    world = read("Assets/Scripts/Core/SimWorld.cs")
+    ok("for (int pellet = 0; pellet < def.Pellets; pellet++)" in world,
+       "the pellet loop changed")
+    ok("def.SpreadDeg > 0f ? Rotate(player.Aim," in world,
+       "spread is no longer limited to weapons with a spread angle")
+    ok("Tracers.Add(new Tracer" in world, "tracers are no longer added per pellet")
+
+    fx = read("Assets/Scripts/Game/FxView.cs")
+    ok("SpriteFactory.SetSegment(sr, tracer.A, tracer.B, 1.2f);" in fx,
+       "the tracer renderer no longer draws exactly one segment per tracer")
+    ok("for (int i = 0; i < tracers.Length; i++)" in fx,
+       "the tracer pool loop changed")
+
+    # Continuous mouse aim must survive every later change.
+    sim = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;" in sim,
+       "mouse aim was snapped again")
+    snap = read("Assets/Scripts/Core/InputSnapshot.cs")
+    ok("public bool SnapAim;" in snap, "the SnapAim flag disappeared")
+
+    coll = read("Assets/Scripts/Core/CollisionWorld.cs")
+    ok("hit.distance <= 0.0001f" in coll and "ignoring it so the player can walk out" in coll,
+       "the start-inside-collider lock is not handled")
+    root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("void LogPlayerState()" in root and "[M12] player:" in root,
+       "the per-second player diagnostic is missing")
+    ok("int bound = Mathf.Min(routers.Count, players.Count);" in root,
+       "the snapshot loop can still index past the player list")
+    boot = read("Assets/Scripts/Game/M5Bootstrap.cs")
+    ok("static void ReportMissingScripts()" in boot and "[M12] missing script on scene object" in boot,
+       "missing scene scripts are not reported")
+
+
+def check_ci():
+    """M12.4: CI workflow + Unity tests must stay wired to the project."""
+    import os
+    wf = os.path.join(".github", "workflows", "unity-tests.yml")
+    ok(os.path.exists(wf), "the Unity CI workflow is missing")
+    if os.path.exists(wf):
+        text = open(wf, encoding="utf-8").read()
+        ok("game-ci/unity-test-runner@v4" in text, "the test runner action is missing")
+        ok("game-ci/unity-builder@v4" in text, "the builder action is missing")
+        ok("unityVersion: ${{ env.UNITY_VERSION }}" in text and "UNITY_VERSION: 2022.3.23f1" in text,
+           "the workflow does not pin Unity 2022.3.23f1")
+        ok("testMode: all" in text, "testMode is not all")
+        ok("permissions:\n  contents: read" in text, "permissions are not read only")
+        ok("cancel-in-progress: true" in text, "concurrency does not cancel stale runs")
+        ok("Check Unity licence secrets" in text,
+           "the workflow has no licence preflight; a bad .ulf burns six minutes of retries")
+        ok("machine that created it" in text,
+           "the workflow no longer explains the machine bound .ulf failure")
+        ok("UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}" in text,
+           "the workflow does not read UNITY_LICENSE from env")
+        ok("StandaloneLinux64" in text and "StandaloneWindows64" in text and "WebGL" in text,
+           "a desktop / web build target is missing")
+        ok("StandaloneOSX" in text and "macos-latest" in text, "the macOS build job is missing")
+        ok("upload-artifact@v4" in text, "artifacts are not uploaded")
+
+    manifest = read("Packages/manifest.json")
+    ok('"com.unity.test-framework"' in manifest, "the test framework package is not in the manifest")
+
+    edit = "Assets/Tests/Editor/M12EditModeTests.cs"
+    play = "Assets/Tests/Editor/M12PlayModeTests.cs"
+    ok(os.path.exists(edit), "the editor tests are missing")
+    ok(not os.path.exists(play),
+       "the PlayMode test file is back (InputTestFixture / scene loading must stay out of CI)")
+    if os.path.exists(edit):
+        e = open(edit, encoding="utf-8").read()
+        ok("WeaponTable.Pistol.Pellets" in e and "SimConst.CoopEnabled" in e,
+           "the EditMode tests lost their weapon / co-op assertions")
+        ok(": InputTestFixture" not in e,
+           "the tests depend on InputTestFixture again (needs the package test assembly)")
+        ok("new SimWorld(" in e and "world.Tick(SimConst.Dt, inputs);" in e,
+           "the tests no longer tick the simulation directly")
+        ok("MoveXRightMovesThePlayer" in e and "MoveXLeftMovesThePlayer" in e,
+           "the MoveX movement tests are missing")
+        ok("OneClickFiresOneMauserRound" in e, "the single shot test is missing")
+        ok("HeldFireStillObeysTheMauserCooldown" in e, "the cooldown test is missing")
+        ok("MouseAimStaysContinuous" in e and "DigitalAimStillSnaps" in e,
+           "the continuous / digital aim tests are missing")
+        ok("OverlappingSolidDoesNotPinThePlayer" in e, "the overlap test is missing")
+        ok("UnityEngine.TestTools" not in e and "IEnumerator" not in e,
+           "the tests are not plain EditMode [Test] methods")
 
 
 def main():
@@ -407,6 +568,9 @@ def main():
     check_input()
     check_ui_types()
     check_macos_hotfix()
+    check_coop_hidden()
+    check_shot_regression()
+    check_ci()
 
     print("offline smoke checks: %d" % checks)
     if problems:

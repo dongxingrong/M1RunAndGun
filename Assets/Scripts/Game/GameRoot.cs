@@ -71,6 +71,9 @@ namespace M0.Game
         public float CreditsTime { get { return creditsT; } }
         public bool CampaignClear { get { return campaignClear; } }
         public bool HasSecondPlayer { get { return players.Count > 1; } }
+
+        float logT;
+        bool loggedRosterMismatch;
         public int MenuPage { get { return menuPage; } }
         public int MenuIndex { get { return menuIndex; } }
         public float StageIntroT { get { return introT; } }
@@ -315,6 +318,10 @@ namespace M0.Game
             }
 
             Debug.Log("[M5] " + label + " started (" + zone + ")  players: " + players.Count);
+            // The boot line prints before the first sprite is requested, so Final always showed
+            // "frames loaded: 0". Logging again here shows what the level really resolved.
+            Debug.Log("[M12] art: " + ArtLibrary.Quality + "  frames loaded: " + ArtLibrary.LoadedFrames
+                      + "  missing: " + ArtLibrary.MissingFrames);
         }
 
         /// <summary>
@@ -460,7 +467,8 @@ namespace M0.Game
 
         void TryJoin()
         {
-            if (players.Count >= 2)
+            // Co-op is hidden (SimConst.CoopEnabled): no F2 / pad-start join until it is turned on.
+            if (!SimConst.CoopEnabled || players.Count >= 2)
             {
                 return;
             }
@@ -746,10 +754,20 @@ namespace M0.Game
         {
             TryJoin();
 
-            for (int i = 0; i < routers.Count; i++)
+            int bound = Mathf.Min(routers.Count, players.Count);
+            if (routers.Count != players.Count && !loggedRosterMismatch)
+            {
+                loggedRosterMismatch = true;
+                Debug.LogWarning("[M12] roster mismatch: routers=" + routers.Count + " players=" + players.Count
+                                 + "; only " + bound + " sampled.");
+            }
+
+            for (int i = 0; i < bound; i++)
             {
                 snapshots[i] = routers[i].Sample(players[i].Pos);
             }
+
+            LogPlayerState();
 
             world.TickRealTime(Time.deltaTime);
 
@@ -770,6 +788,28 @@ namespace M0.Game
                     tickCount++;
                 }
             }
+        }
+
+        /// <summary>One line per second with everything needed to tell where a move gets lost.</summary>
+        void LogPlayerState()
+        {
+            logT -= Time.unscaledDeltaTime;
+            if (logT > 0f || players.Count == 0)
+            {
+                return;
+            }
+
+            logT = 1f;
+            SimPlayer p = players[0];
+            string view = playerViews.Count > 0 && playerViews[0] != null
+                ? (playerViews[0].Model == p ? "synced" : "STALE")
+                : "none";
+            Debug.Log("[M12] player: x=" + p.Pos.x.ToString("0.00") + " y=" + p.Pos.y.ToString("0.00")
+                      + " vel=" + p.Vel.x.ToString("0.00") + "," + p.Vel.y.ToString("0.00")
+                      + " moveIn=" + snapshots[0].MoveX.ToString("0.00")
+                      + " ground=" + p.OnGround + " downed=" + p.Downed + " dead=" + p.Dead
+                      + " hitStop=" + world.HitStop.ToString("0.00")
+                      + " ticks=" + world.Ticks + " view=" + view);
         }
 
         void RenderWorld(bool frozen)

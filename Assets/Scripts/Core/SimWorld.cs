@@ -715,7 +715,9 @@ namespace M0.Sim
 
                 if (!player.Active && !player.Downed && !player.Dead)
                 {
-                    if (activeCount > 0)
+                    // Solo build: never enter the downed / 26 s bleed-out flow, go straight to
+                    // death so the checkpoint respawn timer starts.
+                    if (SimConst.CoopEnabled && activeCount > 0)
                     {
                         player.EnterDowned();
                     }
@@ -1089,10 +1091,13 @@ namespace M0.Sim
         public SimEnemy SpawnEnemy(EnemyKind kind, Vector2 pos)
         {
             SimEnemy enemy = SimEnemy.Create(kind, pos);
-            float health = 1f + 0.35f * Mathf.Max(0, Players.Count - 1);
+            // Co-op used to scale enemy HP x1.35 and damage x1.2 while hidden; solo keeps both 1.0.
+            float health = SimConst.CoopEnabled ? 1f + 0.35f * Mathf.Max(0, Players.Count - 1) : 1f;
             enemy.MaxHp *= health;
             enemy.Hp = enemy.MaxHp;
-            enemy.DamageScale = 1f + 0.2f * Mathf.Max(0, Players.Count - 1);
+            enemy.DamageScale = SimConst.CoopEnabled
+                ? 1f + 0.2f * Mathf.Max(0, Players.Count - 1)
+                : 1f;
             Enemies.Add(enemy);
             return enemy;
         }

@@ -352,7 +352,9 @@ namespace M0.Sim
                 aimInput = new Vector2(Facing, 0f);
             }
 
-            Aim = SimConst.Snap8(aimInput);
+            // Mouse aim is continuous; only digital/stick input uses the 8-way wheel. The view still
+            // picks its 8 authored torso frames from the angle (PlayerView.AimDir).
+            Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;
             if (Mathf.Abs(Aim.x) > 0.01f)
             {
                 Facing = Aim.x > 0f ? 1 : -1;
@@ -556,7 +558,13 @@ namespace M0.Sim
             slot.Mag = Mathf.Max(0, slot.Mag - 1);
             Slots[SlotIndex] = slot;
 
+            int tracersBefore = world.Tracers.Count;
             world.SpawnShot(this, def);
+            // One line per shot: answers "did one click fire once, and how many lines came out".
+            Debug.Log("[M12] fire: " + def.Name + "  pellets=" + def.Pellets + "  spread=" + def.SpreadDeg
+                      + "  aim=" + Aim.x.ToString("0.00") + "," + Aim.y.ToString("0.00")
+                      + "  mag=" + slot.Mag + "  tracers+=" + (world.Tracers.Count - tracersBefore)
+                      + "  bullets=" + world.Bullets.Count);
 
             if (slot.Mag <= 0)
             {

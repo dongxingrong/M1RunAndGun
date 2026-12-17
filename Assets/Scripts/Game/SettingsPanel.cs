@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using M0.Art;
+using M0.Sim;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 #endif
@@ -444,6 +445,13 @@ namespace M0.Game
         void DrawKeys()
         {
 #if ENABLE_INPUT_SYSTEM
+            // The gamepad page is P2's bind list, so it is hidden while co-op is disabled.
+            if (!SimConst.CoopEnabled && profile != BindingProfile.Keyboard)
+            {
+                profile = BindingProfile.Keyboard;
+                row = 0;
+            }
+
             bool keyboard = profile == BindingProfile.Keyboard;
             if (UiSkin.Button(U(84f, 128f, 118f, 22f, s), "KEYBOARD + MOUSE",
                     keyboard ? buttonPrimary : button, s,
@@ -453,7 +461,8 @@ namespace M0.Game
                 row = 0;
             }
 
-            if (UiSkin.Button(U(208f, 128f, 118f, 22f, s), "GAMEPAD",
+            if (SimConst.CoopEnabled
+                && UiSkin.Button(U(208f, 128f, 118f, 22f, s), "GAMEPAD",
                     keyboard ? button : buttonPrimary, s,
                     keyboard ? UiSkin.ButtonKind.Idle : UiSkin.ButtonKind.Primary))
             {
@@ -461,7 +470,8 @@ namespace M0.Game
                 row = 0;
             }
 
-            if (UiSkin.Button(U(336f, 128f, 140f, 22f, s), "RESET BINDS", button, s,
+            float resetX = SimConst.CoopEnabled ? 336f : 208f;
+            if (UiSkin.Button(U(resetX, 128f, 140f, 22f, s), "RESET BINDS", button, s,
                     UiSkin.ButtonKind.Idle) && !InputBindings.Rebinding)
             {
                 InputBindings.ResetOverrides();
