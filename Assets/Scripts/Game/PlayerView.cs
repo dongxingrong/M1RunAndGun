@@ -17,6 +17,9 @@ namespace M0.Game
         const float MolotovWindUp = 0.10f;
 
         SimPlayer model;
+
+        /// <summary>Simulation owner of this view; the HUD diagnostic compares it to GameRoot's player.</summary>
+        public SimPlayer Model { get { return model; } }
         Color accent;
 
         GameObject spriteRoot;

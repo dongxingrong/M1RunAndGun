@@ -171,9 +171,30 @@ python3 Tools/verify_aim_grip.py
 
 上一轮修复的两项（`ConfigureForStandalone` + `[M12] input:` 启动报告、Final 默认档位、VFX 单位归一）继续保留。截图显示的是 **Final 美术**（砖墙 / 角色 / 雨都是画好的 PNG），而 Final 是 M12.1（`36a816c`）才改成默认的，所以**这一版包含 `36a816c`**；但截图里没有 F1 PERF 面板是因为 `Hud.ShowHelp` 默认即为折叠态（`F1  HELP`），不代表包是旧的。请以新包 Player.log 里的 `[M12] input:` 与 `[M12] keys:` 两行做最终确认。
 
+### 0.10 键盘通了但仍不移动 / 弹道分叉 / missing script（M12.3）
+
+本轮 Player.log 证明输入层已经打通：`[M12] input: … keyboard=Keyboard keyboardEnabled=True … background=IgnoreFocus timeScale=1 focused=True`，且 `[M12] keys:` 每行都带着真实的 `move=-1 / +1`，`[M5] STAGE 1 started (ALLEY) players: 1` 也正常。因此问题不在采样，而在 `Snapshot → Tick → Collision` 之后。新增的排查手段与已修的隐患：
+
+| 项 | 处理 |
+| --- | --- |
+| 移动丢失定位 | 新增每秒一行 `[M12] player: x=… y=… vel=… moveIn=… ground=… downed=… dead=… hitStop=… ticks=… view=synced/STALE/none`。`moveIn` 非零而 `x` 不变 → 卡在碰撞；`ticks` 不涨 → 固定步没跑；`view=STALE` → 视图绑到了旧玩家实例 |
+| 出生点卡在碰撞体里 | `CollisionWorld.MoveX` 对「查询起点已重叠」的碰撞体不再判定为阻挡（否则左右都返回 0，永久钉死），并写一次 `[M12] move: starting inside collider '…'`。这是真正的卡死隐患 |
+| 输入/玩家数量不一致 | `StepSimulation` 改为按 `Mathf.Min(routers.Count, players.Count)` 采样，不一致时写一次警告，避免越界异常把整帧吞掉 |
+| 3 条 missing script | `M5Bootstrap` 启动时扫一遍场景，逐条打印 `[M12] missing script on scene object '<名字>' (path …)`，并汇总 `[M12] scene scan: N objects, M with a missing script`。Unity 自带的警告对象名是 `<null>`，只有这个扫描能指出是谁 |
+| `frames loaded: 0` | 启动那行日志在第一次取图之前打印，Final 永远是 0（加载是惰性的）。关卡建好后补打一行 `[M12] art: Final  frames loaded: … missing: …`，这才是真实数字 |
+| 一次点击 4–5 条分叉弹道 | 配置本身正确：MAUSER 1 弹丸 0° 散布、THOMPSON 1 弹丸 2.4°、ARISAKA 7 弹丸 8.5°；开火用 `FirePressed`（边沿）+ `FireCd` 双重限制，追帧补跑也不会重复开火；tracer 每颗子弹一条。为了拿到现场证据，每发加一行 `[M12] fire: <武器> pellets=… spread=… aim=… mag=… tracers+=… bullets=…` |
+
+需要你回传的三件事（代码层无法再往下断定）：
+
+1. 新 Player.log 里的 `[M12] player:` 与 `[M12] fire:` 两种行（各贴 3–5 条）；
+2. 一次点击弹药是掉 1 还是 4–5（看 `mag=` 的变化）；
+3. 出现分叉时的武器名（`[M12] fire:` 会直接写出来），以及分叉是否只在**敌人开火**时出现。
+
 ---
 
 ## 1. 快速开始
+
+
 
 ### 1.1 打开工程
 

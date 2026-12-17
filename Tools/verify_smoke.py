@@ -450,6 +450,58 @@ def check_coop_hidden():
        "the gamepad rebind page can still be selected")
 
 
+def check_shot_regression():
+    """M12.3: one click must fire one round; only the shotgun spreads into pellets."""
+    weapons = read("Assets/Scripts/Core/WeaponDef.cs")
+    ok('WeaponId.Pistol, "MAUSER", "mauser", 18f, 1, 0f,' in weapons,
+       "the pistol is no longer a single pellet, zero spread weapon")
+    ok('WeaponId.Thompson, "THOMPSON", "mp18", 10f, 1, 2.4f,' in weapons,
+       "the Thompson is no longer a single pellet weapon")
+    ok('WeaponId.Shotgun, "ARISAKA", "arisa", 11f, 7, 8.5f,' in weapons,
+       "the shotgun pellet / spread row changed")
+
+    player = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("bool wantFire = input.FirePressed || (def.Auto && input.FireHeld);" in player,
+       "the fire gate changed; a semi-auto may now repeat")
+    ok("if (!wantFire || FireCd > 0f)" in player,
+       "the fire cooldown no longer guards repeated ticks")
+    ok("FireCd = def.Interval;" in player, "the shot no longer starts the weapon cooldown")
+    ok("world.SpawnShot(this, def);" in player and "world.SpawnShot" in player,
+       "SpawnShot is missing")
+
+    world = read("Assets/Scripts/Core/SimWorld.cs")
+    ok("for (int pellet = 0; pellet < def.Pellets; pellet++)" in world,
+       "the pellet loop changed")
+    ok("def.SpreadDeg > 0f ? Rotate(player.Aim," in world,
+       "spread is no longer limited to weapons with a spread angle")
+    ok("Tracers.Add(new Tracer" in world, "tracers are no longer added per pellet")
+
+    fx = read("Assets/Scripts/Game/FxView.cs")
+    ok("SpriteFactory.SetSegment(sr, tracer.A, tracer.B, 1.2f);" in fx,
+       "the tracer renderer no longer draws exactly one segment per tracer")
+    ok("for (int i = 0; i < tracers.Length; i++)" in fx,
+       "the tracer pool loop changed")
+
+    # Continuous mouse aim must survive every later change.
+    sim = read("Assets/Scripts/Core/SimPlayer.cs")
+    ok("Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;" in sim,
+       "mouse aim was snapped again")
+    snap = read("Assets/Scripts/Core/InputSnapshot.cs")
+    ok("public bool SnapAim;" in snap, "the SnapAim flag disappeared")
+
+    coll = read("Assets/Scripts/Core/CollisionWorld.cs")
+    ok("hit.distance <= 0.0001f" in coll and "ignoring it so the player can walk out" in coll,
+       "the start-inside-collider lock is not handled")
+    root = read("Assets/Scripts/Game/GameRoot.cs")
+    ok("void LogPlayerState()" in root and "[M12] player:" in root,
+       "the per-second player diagnostic is missing")
+    ok("int bound = Mathf.Min(routers.Count, players.Count);" in root,
+       "the snapshot loop can still index past the player list")
+    boot = read("Assets/Scripts/Game/M5Bootstrap.cs")
+    ok("static void ReportMissingScripts()" in boot and "[M12] missing script on scene object" in boot,
+       "missing scene scripts are not reported")
+
+
 def main():
     check_stages()
     check_campaign()
@@ -465,6 +517,7 @@ def main():
     check_ui_types()
     check_macos_hotfix()
     check_coop_hidden()
+    check_shot_regression()
 
     print("offline smoke checks: %d" % checks)
     if problems:
