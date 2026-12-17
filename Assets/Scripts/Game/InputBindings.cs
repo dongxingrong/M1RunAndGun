@@ -54,6 +54,129 @@ namespace M0.Game
 
         public static readonly List<RebindEntry> Entries = new List<RebindEntry>();
 
+        /// <summary>
+        /// Keyboard controls resolved to Input System <see cref="Key"/> values. Player input reads
+        /// Keyboard.current directly with these keys instead of trusting the action/binding layer,
+        /// because a standalone build can end up with actions that never resolve a keyboard
+        /// control (mouse-bound actions keep working, which made it look like "mouse fine,
+        /// keyboard dead"). Rebinds still apply: they rewrite the bindings, MarkKeysDirty() is
+        /// called afterwards and the table is rebuilt from the new effective paths.
+        /// </summary>
+        public struct KeySet
+        {
+            public Key Left;
+            public Key Right;
+            public Key Jump;
+            public Key Dash;
+            public Key Roll;
+            public Key Fire;
+            public Key Reload;
+            public Key Molotov;
+            public Key Slot1;
+            public Key Slot2;
+            public Key Slot3;
+            public Key Prev;
+            public Key Next;
+        }
+
+        static KeySet keys;
+        static bool keysDirty = true;
+
+        public static KeySet Keys
+        {
+            get
+            {
+                Ensure();
+                if (keysDirty)
+                {
+                    keys = BuildKeys();
+                    keysDirty = false;
+                }
+
+                return keys;
+            }
+        }
+
+        /// <summary>Call after any rebind / override change so the raw key table is rebuilt.</summary>
+        public static void MarkKeysDirty()
+        {
+            keysDirty = true;
+        }
+
+        static KeySet BuildKeys()
+        {
+            KeySet k;
+            k.Left = Resolve(KeyMove, "Negative", Key.A);
+            k.Right = Resolve(KeyMove, "Positive", Key.D);
+            k.Jump = Resolve(KeyJump, null, Key.Space);
+            k.Dash = Resolve(KeyDash, null, Key.LeftShift);
+            k.Roll = Resolve(KeyRoll, null, Key.LeftCtrl);
+            k.Fire = Resolve(KeyFire, null, Key.J);
+            k.Reload = Resolve(KeyReload, null, Key.R);
+            k.Molotov = Resolve(KeyMolotov, null, Key.G);
+            k.Slot1 = Resolve(KeySlot1, null, Key.Digit1);
+            k.Slot2 = Resolve(KeySlot2, null, Key.Digit2);
+            k.Slot3 = Resolve(KeySlot3, null, Key.Digit3);
+            k.Prev = Resolve(KeyPrev, null, Key.Q);
+            k.Next = Resolve(KeyNext, null, Key.E);
+            return k;
+        }
+
+        /// <summary>First keyboard binding of the action (or of the named composite part).</summary>
+        static Key Resolve(InputAction action, string partName, Key fallback)
+        {
+            if (action == null)
+            {
+                return fallback;
+            }
+
+            List<InputBinding> bindings = action.bindings;
+            for (int i = 0; i < bindings.Count; i++)
+            {
+                InputBinding binding = bindings[i];
+                if (binding.isComposite)
+                {
+                    continue;
+                }
+
+                if (partName != null && binding.name != partName)
+                {
+                    continue;
+                }
+
+                Key key = ParseKey(binding.effectivePath);
+                if (key != Key.None)
+                {
+                    return key;
+                }
+            }
+
+            return fallback;
+        }
+
+        static Key ParseKey(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return Key.None;
+            }
+
+            int slash = path.LastIndexOf('/');
+            string name = slash >= 0 ? path.Substring(slash + 1) : path;
+            if (name.Length == 1 && name[0] >= '0' && name[0] <= '9')
+            {
+                return Key.Digit0 + (name[0] - '0');
+            }
+
+            Key key;
+            if (System.Enum.TryParse(name, true, out key))
+            {
+                return key;
+            }
+
+            return Key.None;
+        }
+
         static bool initialized;
         static InputActionRebindingExtensions.RebindingOperation rebind;
 
@@ -184,6 +307,7 @@ namespace M0.Game
             {
                 entry.Action.Enable();
                 SaveOverrides(entry.Profile);
+                MarkKeysDirty();
             }
         }
 
@@ -219,6 +343,7 @@ namespace M0.Game
             PlayerPrefs.DeleteKey(KeyboardKey);
             PlayerPrefs.DeleteKey(GamepadKey);
             PlayerPrefs.Save();
+            MarkKeysDirty();
         }
 
         static void LoadOverrides()
@@ -234,6 +359,8 @@ namespace M0.Game
             {
                 GamepadMap.LoadBindingOverridesFromJson(gamepad);
             }
+
+            MarkKeysDirty();
         }
 
         static void SaveOverrides(BindingProfile profile)

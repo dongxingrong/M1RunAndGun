@@ -21,6 +21,12 @@ namespace M0.Sim
         public bool MolotovPressed;
         public Vector2 Aim;
 
+        /// <summary>
+        /// True for digital/stick aim (gamepad, arrow keys) where the 8-way wheel is wanted.
+        /// Mouse aim stays continuous so bullets follow the cursor exactly.
+        /// </summary>
+        public bool SnapAim;
+
         public static InputSnapshot Neutral
         {
             get

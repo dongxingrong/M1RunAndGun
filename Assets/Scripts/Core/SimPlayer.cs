@@ -352,7 +352,9 @@ namespace M0.Sim
                 aimInput = new Vector2(Facing, 0f);
             }
 
-            Aim = SimConst.Snap8(aimInput);
+            // Mouse aim is continuous; only digital/stick input uses the 8-way wheel. The view still
+            // picks its 8 authored torso frames from the angle (PlayerView.AimDir).
+            Aim = input.SnapAim ? SimConst.Snap8(aimInput) : aimInput.normalized;
             if (Mathf.Abs(Aim.x) > 0.01f)
             {
                 Facing = Aim.x > 0f ? 1 : -1;
