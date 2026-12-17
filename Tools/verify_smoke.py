@@ -516,6 +516,10 @@ def check_ci():
         ok("testMode: all" in text, "testMode is not all")
         ok("permissions:\n  contents: read" in text, "permissions are not read only")
         ok("cancel-in-progress: true" in text, "concurrency does not cancel stale runs")
+        ok("Check Unity licence secrets" in text,
+           "the workflow has no licence preflight; a bad .ulf burns six minutes of retries")
+        ok("machine that created it" in text,
+           "the workflow no longer explains the machine bound .ulf failure")
         ok("UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}" in text,
            "the workflow does not read UNITY_LICENSE from env")
         ok("StandaloneLinux64" in text and "StandaloneWindows64" in text and "WebGL" in text,

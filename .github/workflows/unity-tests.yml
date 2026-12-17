@@ -27,10 +27,26 @@ env:
 
 jobs:
   test:
-    name: Unity tests (EditMode + PlayMode)
+    name: Unity tests (EditMode)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
+      # Fails in seconds instead of retrying a broken activation for six minutes. The .ulf of a
+      # Personal licence is bound to the machine that created it, so a licence exported on macOS
+      # cannot activate the Linux container ("TimeStamp validation failed", license client Code
+      # 400). Either regenerate the .ulf inside unityci/editor, or use Pro serial credentials.
+      - name: Check Unity licence secrets
+        shell: bash
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then
+            echo "UNITY_LICENSE present (Personal .ulf)"
+          elif [ -n "$UNITY_SERIAL" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; then
+            echo "UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD present (Pro)"
+          else
+            echo "::error::No Unity licence secret. Add UNITY_LICENSE (contents of Unity_lic.ulf) or UNITY_SERIAL + UNITY_EMAIL + UNITY_PASSWORD under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -76,6 +92,16 @@ jobs:
           - StandaloneWindows64
           - WebGL
     steps:
+      - name: Check Unity licence secrets
+        shell: bash
+        run: |
+          if [ -n "$UNITY_LICENSE" ] || { [ -n "$UNITY_SERIAL" ] && [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ]; }; then
+            echo "licence material present"
+          else
+            echo "::error::No Unity licence secret; see the test job's preflight step."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@v4
         with:

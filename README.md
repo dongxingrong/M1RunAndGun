@@ -360,7 +360,7 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 
 ### 3.6 CI 自测（GitHub Actions + GameCI）
 
-工作流：`.github/workflows/unity-tests.yml`。测试：`Assets/Tests/Editor/`（EditMode + PlayMode，无 asmdef，直接落在 `Assembly-CSharp-Editor`，因此能访问游戏程序集）。
+工作流：`.github/workflows/unity-tests.yml`。测试：`Assets/Tests/Editor/`（**全部 EditMode**，无 asmdef，直接落在 `Assembly-CSharp-Editor`，因此能访问游戏程序集）。
 
 **你只需要做一步：在 GitHub 仓库 `Settings → Secrets and variables → Actions` 加许可证 Secret。**
 
@@ -380,7 +380,7 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 
 | job | runner | 内容 |
 | --- | --- | --- |
-| `Unity tests` | `ubuntu-latest` | `game-ci/unity-test-runner@v4`，`testMode: all`，结果上传为 artifact `unity-test-results` |
+| `Unity tests (EditMode)` | `ubuntu-latest` | 许可证前置校验 → `game-ci/unity-test-runner@v4`，`testMode: all`，结果上传为 artifact `unity-test-results` |
 | `Build StandaloneLinux64` / `StandaloneWindows64` / `WebGL` | `ubuntu-latest` | `game-ci/unity-builder@v4`，构建目录上传为 `build-<平台>` |
 | `Build StandaloneOSX (manual)` | `macos-latest` | 仅手动触发，`continue-on-error: true` |
 
@@ -408,7 +408,39 @@ python3 Tools/verify_aim_grip.py  # 8 向瞄准枪管不穿头
 2. 仍失败就把 `runs-on` 换成 self-hosted 的 macOS runner（你本机已激活的 Unity 2022.3.23f1c1），并在 `with:` 里加 `customParameters` 或用 `game-ci/unity-builder@v4` 的 `buildMethod`；
 3. 私有仓库的 Unity 授权每 30 天需要重新导出 `.ulf` 更新 Secret。
 
-> 测试 C# 在本地沙箱内没有 Roslyn/Unity，无法真编译（只做了语法树校验）。**首次 CI 运行可能暴露编译错误**（例如 `InputTestFixture` 的命名空间、PlayMode 内的 API 差异），按 Actions 日志修即可，不影响游戏本体。
+> 测试 C# 在本地沙箱内没有 Roslyn/Unity，无法真编译（只做了语法树校验）。**首次 CI 运行可能暴露编译错误**，按 Actions 日志修即可，不影响游戏本体。
+
+#### 3.6.1 首次实跑结果（2026-12-17）：卡在许可证，不是代码
+
+`Unity tests` 两个 job 都在 `Run tests` 步骤失败，日志包 `logs_135023841155.zip` 里的首错（`4_Run tests.txt`）：
+
+```text
+Unity Editor version:    2022.3.23f1 (dbb3f7c5b5c6)
+[Licensing::Module] Loading manual activation license file UnityLicenseFile.ulf.
+[Licensing::Client] Error: Code 400 while processing request (status: TimeStamp validation failed)
+Unclassified error occured while trying to activate license.
+[ERROR] Error: Docker run exited with code 1.
+```
+
+- 全程 **没有任何 `error CS`**，也没有 `Unity Test Runner` 输出 —— Unity 从未启动，编译与测试一个都没跑；
+- 该 run 的 ref 是 `refs/pull/9/merge` = `03c564b`（`5a2810d` 合入 `5df5f82`），也就是**重构前**那版，所以 `InputTestFixture` 的 CS0246 风险这轮根本没被触发；
+- 激活重试 5 次（20/40/80/160 s）后放弃，总耗时约 6.5 分钟，与“6 分钟失败”的 job 吻合；1 分钟失败的另一个 job 是同一类授权失败，只是没有走完重试链；
+- 前面的 `Unable to update licenses. Errors: No ULF license found.,Token not found in cache` 表示**没有 Pro 序列号**可用，于是退回手工 `.ulf`，而该 `.ulf` 的 `TimeStamp validation failed`。
+
+**原因**：Personal 版 `.ulf` 是**机器绑定**的。你在 macOS 上导出的 `Unity_lic.ulf` 无法激活 `unityci/editor` 的 Linux 容器。三条出路：
+
+1. **（推荐，免费）在容器镜像里重新生成 Linux `.ulf`**：
+   ```bash
+   docker run --rm -v "$PWD/license:/license" unityci/editor:ubuntu-2022.3.23f1-linux-il2cpp-3 \
+     unity-editor -batchmode -nographics -createManualActivationFile -logFile - -quit
+   # 用生成的 .alf 到 license.unity3d.com 换回 Unity_v2022.3.23f1.ulf，
+   # 再把 .ulf 全文写入 GitHub Secret UNITY_LICENSE
+   ```
+2. **Pro/Plus 座位**：改用 `UNITY_SERIAL` + `UNITY_EMAIL` + `UNITY_PASSWORD`，不需要 `.ulf`；
+3. **self-hosted macOS runner**：在你本机已激活的 Unity 上跑，把 `runs-on:` 改成你的 runner 标签，并去掉/保留许可证 env 均可（本机已激活）。
+
+工作流已加**前置校验** step：没有任何许可证 Secret 时 5 秒内 `::error::` 直接失败，不再浪费 6 分钟重试。
+
 
 ---
 
