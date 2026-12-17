@@ -460,13 +460,22 @@ namespace M0.Game
                     GUI.Label(chip, SlotNames[k], center);
                 }
 
-                if (p.ReloadT > 0f)
+                // M13: the ammo readout, the bottle icon and the bottle count used to share the
+                // same 84 u box, so "1/150" printed straight through the icon and "x2". The text
+                // column is right aligned against the icon now and the count stops at the panel
+                // padding, which keeps the three elements apart at every reserve width.
+                if (p.Dead)
                 {
-                    LabelCenter(U(Safe + 150f, top + 43f, 84f, 15f, s), "RELOAD", body);
+                    LabelRight(U(Safe + 140f, top + 43f, 44f, 15f, s), "RESPAWN", small);
+                }
+                else if (p.ReloadT > 0f)
+                {
+                    LabelRight(U(Safe + 140f, top + 43f, 44f, 15f, s), "RELOAD", body);
                 }
                 else
                 {
-                    LabelCenter(U(Safe + 150f, top + 43f, 84f, 15f, s), ammoText[i].Get(p.Mag, p.Reserve), body);
+                    LabelRight(U(Safe + 140f, top + 43f, 44f, 15f, s),
+                        ammoText[i].Get(p.Mag, p.Reserve), body);
                 }
 
                 Rect bottle = U(Safe + 196f, top + 43f, 12f, 12f, s);
@@ -475,7 +484,7 @@ namespace M0.Game
                     Fill(bottle, ArtSpec.Jade);
                 }
 
-                GUI.Label(U(Safe + 210f, top + 42f, 30f, 16f, s), molotovText[i].Get(p.Molotovs), small);
+                GUI.Label(U(Safe + 210f, top + 42f, 26f, 16f, s), molotovText[i].Get(p.Molotovs), small);
 
                 if (p.Downed)
                 {
@@ -483,10 +492,6 @@ namespace M0.Game
                     Fill(U(Safe + 9f, top + 27f,
                         226f * (1f - Mathf.Clamp01(p.DownT / SimConst.BleedOutTime)),
                         9f, s), ArtSpec.Crimson);
-                }
-                else if (p.Dead)
-                {
-                    LabelCenter(U(Safe + 8f, top + 26f, 228f, 11f, s), "RESPAWN", small);
                 }
             }
         }

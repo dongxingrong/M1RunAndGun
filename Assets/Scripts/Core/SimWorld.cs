@@ -1018,6 +1018,9 @@ namespace M0.Sim
                     end = hitPoint;
                 }
 
+                // M13: a one frame muzzle spark so the shot origin is readable even when the
+                // tracer crosses empty sky.
+                Sparks.Add(new Spark { Pos = muzzle, Life = 0.05f, Size = 4f });
                 Tracers.Add(new Tracer { A = muzzle, B = end, Life = 0.07f });
             }
 

@@ -482,7 +482,7 @@ def check_shot_regression():
     ok("Tracers.Add(new Tracer" in world, "tracers are no longer added per pellet")
 
     fx = read("Assets/Scripts/Game/FxView.cs")
-    ok("SpriteFactory.SetSegment(sr, tracer.A, tracer.B, 1.2f);" in fx,
+    ok("SpriteFactory.SetSegment(sr, tracer.A, tracer.B, 2.2f);" in fx,
        "the tracer renderer no longer draws exactly one segment per tracer")
     ok("for (int i = 0; i < tracers.Length; i++)" in fx,
        "the tracer pool loop changed")

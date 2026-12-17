@@ -230,7 +230,9 @@ namespace M0.Game
                 Tracer tracer = world.Tracers[i];
                 SpriteRenderer sr = tracers[i];
                 sr.gameObject.SetActive(true);
-                SpriteFactory.SetSegment(sr, tracer.A, tracer.B, 1.2f);
+                // M13: a 1.2 u tracer is barely two pixels at 720p, so the shot read disappeared
+                // against the brick. 2.2 u keeps the ink line style but is legible at 1x.
+                SpriteFactory.SetSegment(sr, tracer.A, tracer.B, 2.2f);
                 Color color = ArtSpec.Window;
                 color.a = Mathf.Clamp01(tracer.Life / 0.07f);
                 sr.color = color;

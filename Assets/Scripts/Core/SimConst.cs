@@ -157,22 +157,24 @@ namespace M0.Sim
         public const float HitFlashLife = 0.066f;
         public const float HitFlashRadius = 7f;
 
-        // ground decals
-        public const float DecalSizeMin = 24f;
-        public const float DecalSizeMax = 40f;
+        // ground decals. M13: the old 24..40 u splats and 30..60 u pools were up to twice the
+        // player body, so a few hits buried the door and the enemy standing in it.
+        public const float DecalSizeMin = 16f;
+        public const float DecalSizeMax = 26f;
         public const int DecalCap = 24;
 
         // blood pool
         public const float PoolDelay = 0.35f;
-        public const float PoolSizeMin = 30f;
-        public const float PoolSizeMax = 60f;
+        public const float PoolSizeMin = 20f;
+        public const float PoolSizeMax = 36f;
         public const float PoolGrowTime = 1.2f;
 
-        // hurt radial rays
+        // hurt radial rays. M13: 340 u reached past every screen corner and washed the whole
+        // playfield red, so the outer radius is pulled back to a readable vignette.
         public const float HurtRayTime = 0.25f;
         public const int HurtRayCount = 16;
         public const float HurtRayInner = 95f;
-        public const float HurtRayOuter = 340f;
+        public const float HurtRayOuter = 260f;
         public const float HurtRayWidth = 2f;
         public const float HurtRayJitter = 6f;
 

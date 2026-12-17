@@ -99,7 +99,11 @@ namespace M0.Game
             }
 
             GUI.Label(U(114f, 200f, 416f, 16f, s), "AUDIO / DISPLAY / KEY REBINDING", small);
-            GUI.Label(U(114f, 218f, 416f, 16f, s), "F3 ART QUALITY    F1 HELP+PERF    F2 JOIN", small);
+            // M13: the join hint only belongs on the footer while co-op is actually available.
+            GUI.Label(U(114f, 218f, 416f, 16f, s),
+                M0.Sim.SimConst.CoopEnabled
+                    ? "F3 ART QUALITY    F1 HELP+PERF    F2 JOIN"
+                    : "F3 ART QUALITY    F1 HELP+PERF", small);
             GUI.color = Color.white;
         }
 

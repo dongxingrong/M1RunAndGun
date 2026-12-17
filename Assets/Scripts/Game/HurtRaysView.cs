@@ -120,7 +120,9 @@ namespace M0.Game
                 vertices[v + 3] = new Vector3(outer.x - perp.x * OuterHalfWidth, outer.y - perp.y * OuterHalfWidth, 0f);
 
                 Color root = baseColor;
-                root.a = 0.85f * alpha;
+                // M13: 0.85 alpha over a 0.25 s window read as a full screen red wipe; 0.5 keeps
+                // the hit punctuation without hiding the enemy that caused it.
+                root.a = 0.5f * alpha;
                 Color tip = baseColor;
                 tip.a = 0.12f * alpha;
                 colors[v] = root;
