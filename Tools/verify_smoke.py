@@ -495,8 +495,10 @@ def check_shot_regression():
     root = read("Assets/Scripts/Game/GameRoot.cs")
     ok("void LogPlayerState()" in root and "[M12] player:" in root,
        "the per-second player diagnostic is missing")
-    ok("int bound = Mathf.Min(routers.Count, players.Count);" in root,
-       "the snapshot loop can still index past the player list")
+    ok("int bound = Mathf.Min(Mathf.Min(routers.Count, players.Count), snapshots.Count);" in root,
+       "the snapshot loop can still index past the player or snapshot list")
+    ok("StripEdges(tickInputs);" in root and "s.CycleWeapon = 0;" in root,
+       "one-frame input edges are not stripped after the first fixed step")
     boot = read("Assets/Scripts/Game/M5Bootstrap.cs")
     ok("static void ReportMissingScripts()" in boot and "[M12] missing script on scene object" in boot,
        "missing scene scripts are not reported")

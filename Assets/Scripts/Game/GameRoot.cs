@@ -29,6 +29,7 @@ namespace M0.Game
         readonly List<PlayerView> playerViews = new List<PlayerView>(2);
         readonly List<InputRouter> routers = new List<InputRouter>(2);
         readonly List<InputSnapshot> snapshots = new List<InputSnapshot>(2);
+        readonly List<InputSnapshot> tickInputs = new List<InputSnapshot>(2);
         readonly List<PropView> propViews = new List<PropView>();
         readonly Dictionary<SimEnemy, EnemyView> enemyViews = new Dictionary<SimEnemy, EnemyView>();
         readonly Dictionary<string, Stack<EnemyView>> enemyPool = new Dictionary<string, Stack<EnemyView>>();
@@ -754,7 +755,7 @@ namespace M0.Game
         {
             TryJoin();
 
-            int bound = Mathf.Min(routers.Count, players.Count);
+            int bound = Mathf.Min(Mathf.Min(routers.Count, players.Count), snapshots.Count);
             if (routers.Count != players.Count && !loggedRosterMismatch)
             {
                 loggedRosterMismatch = true;
@@ -779,14 +780,43 @@ namespace M0.Game
             else
             {
                 accumulator += Mathf.Min(Time.deltaTime, 0.1f);
+
+                // One press must stay one action even when this frame needs two or more fixed
+                // steps: the edges are stripped after the first tick, so a hitch can no longer
+                // cycle two weapons (or throw twice) from a single key press.
+                tickInputs.Clear();
+                for (int i = 0; i < snapshots.Count; i++)
+                {
+                    tickInputs.Add(snapshots[i]);
+                }
+
                 int guard = 0;
                 while (accumulator >= SimConst.Dt && guard < 6)
                 {
-                    world.Tick(SimConst.Dt, snapshots);
+                    world.Tick(SimConst.Dt, tickInputs);
+                    StripEdges(tickInputs);
                     accumulator -= SimConst.Dt;
                     guard++;
                     tickCount++;
                 }
+            }
+        }
+
+        /// <summary>Clears the one-frame press edges, keeping every held flag intact.</summary>
+        static void StripEdges(List<InputSnapshot> inputs)
+        {
+            for (int i = 0; i < inputs.Count; i++)
+            {
+                InputSnapshot s = inputs[i];
+                s.FirePressed = false;
+                s.JumpPressed = false;
+                s.DashPressed = false;
+                s.RollPressed = false;
+                s.ReloadPressed = false;
+                s.MolotovPressed = false;
+                s.SwitchSlot = -1;
+                s.CycleWeapon = 0;
+                inputs[i] = s;
             }
         }
 
