@@ -203,6 +203,43 @@ namespace M0.Game
             hpFill.gameObject.SetActive(!hideBar);
         }
 
+        /// <summary>
+        /// M14: a bar only appears once the enemy is wounded, and it lifts clear of the player when
+        /// the two bodies overlap, so a red bar can never read as the player's own health.
+        /// </summary>
+        bool ShowHealthBar(out float barY)
+        {
+            barY = ArtLibrary.VisualHeight(model.ArtId) + 12f;
+            if (model.IsBoss || model.Dead || model.Hp >= model.MaxHp - 0.01f)
+            {
+                return false;
+            }
+
+            GameRoot root = GameRoot.Instance;
+            if (root != null)
+            {
+                for (int i = 0; i < root.Players.Count; i++)
+                {
+                    SimPlayer player = root.Players[i];
+                    if (player == null || player.Dead)
+                    {
+                        continue;
+                    }
+
+                    float reach = (player.Size.x + model.Size.x) * 0.5f + 2f;
+                    if (Mathf.Abs(player.Pos.x - model.Pos.x) < reach
+                        && Mathf.Abs(player.Pos.y - model.Pos.y) < 48f)
+                    {
+                        // 64 u of player art plus 14 u of clearance stays above the runner's hat.
+                        barY = Mathf.Max(barY, 64f + 14f);
+                        break;
+                    }
+                }
+            }
+
+            return true;
+        }
+
         void BuildWeakSpot()
         {
             if (!model.IsBoss)
@@ -310,8 +347,16 @@ namespace M0.Game
 
             float pct = Mathf.Clamp01(model.Hp / model.MaxHp);
             float fullWidth = Mathf.Max(26f, model.Size.x + 12f) - 1.6f;
-            hpFill.transform.localScale = new Vector3(fullWidth * pct, 3.4f, 1f);
-            hpFill.transform.localPosition = new Vector3(-fullWidth * 0.5f * (1f - pct), ArtLibrary.VisualHeight(model.ArtId) + 12f, 0f);
+            float barY;
+            bool showBar = ShowHealthBar(out barY);
+            hpBack.gameObject.SetActive(showBar);
+            hpFill.gameObject.SetActive(showBar);
+            if (showBar)
+            {
+                hpBack.transform.localPosition = new Vector3(0f, barY, 0f);
+                hpFill.transform.localScale = new Vector3(fullWidth * pct, 3.4f, 1f);
+                hpFill.transform.localPosition = new Vector3(-fullWidth * 0.5f * (1f - pct), barY, 0f);
+            }
 
             if (weakSpot != null)
             {

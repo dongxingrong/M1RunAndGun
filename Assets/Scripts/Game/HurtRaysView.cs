@@ -81,7 +81,7 @@ namespace M0.Game
             meshRenderer.enabled = false;
         }
 
-        public void Render(float hurtFlash, Vector2 screenCenter)
+        public void Render(float hurtFlash, Vector2 screenCenter, float strength)
         {
             EnsureMesh();
 
@@ -121,10 +121,11 @@ namespace M0.Game
 
                 Color root = baseColor;
                 // M13: 0.85 alpha over a 0.25 s window read as a full screen red wipe; 0.5 keeps
-                // the hit punctuation without hiding the enemy that caused it.
-                root.a = 0.5f * alpha;
+                // the hit punctuation without hiding the enemy that caused it. M14 scales it again:
+                // a sourced hit is announced by the HUD edge chevron, so the rays only back it up.
+                root.a = 0.5f * alpha * strength;
                 Color tip = baseColor;
-                tip.a = 0.12f * alpha;
+                tip.a = 0.12f * alpha * strength;
                 colors[v] = root;
                 colors[v + 1] = root;
                 colors[v + 2] = tip;

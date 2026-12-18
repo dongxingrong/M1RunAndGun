@@ -321,7 +321,7 @@ namespace M0.Sim
                     StateT = 0.08f;
                     if (dist <= range + target.Size.x * 0.5f && Mathf.Abs(target.Pos.y - Pos.y) < 40f)
                     {
-                        world.HurtPlayer(target, damage * DamageScale);
+                        world.HurtPlayer(target, damage * DamageScale, Pos);
                     }
                 }
 
@@ -581,7 +581,7 @@ namespace M0.Sim
                 if (!ChargeHit && Overlaps(target.Rect))
                 {
                     ChargeHit = true;
-                    world.HurtPlayer(target, 12f * DamageScale);
+                    world.HurtPlayer(target, 12f * DamageScale, Pos);
                 }
 
                 if (StateT <= 0f)
@@ -669,7 +669,7 @@ namespace M0.Sim
                     if (!ChargeHit && Overlaps(target.Rect))
                     {
                         ChargeHit = true;
-                        world.HurtPlayer(target, 22f * DamageScale);
+                        world.HurtPlayer(target, 22f * DamageScale, Pos);
                     }
 
                     if (StateT <= 0f)
@@ -688,7 +688,7 @@ namespace M0.Sim
                             : new Rect(Pos.x - 108f, Pos.y, 108f, 96f);
                         if (SimGeom.Overlap(box, target.Rect))
                         {
-                            world.HurtPlayer(target, 18f * DamageScale);
+                            world.HurtPlayer(target, 18f * DamageScale, Pos);
                         }
 
                         world.Shake(0.18f);
@@ -838,7 +838,7 @@ namespace M0.Sim
                     if (!ChargeHit && Overlaps(target.Rect))
                     {
                         ChargeHit = true;
-                        world.HurtPlayer(target, 18f * DamageScale);
+                        world.HurtPlayer(target, 18f * DamageScale, Pos);
                     }
 
                     if (StateT <= 0f)
@@ -1053,7 +1053,7 @@ namespace M0.Sim
                             : new Rect(Pos.x - 92f, Pos.y, 92f, 92f);
                         if (SimGeom.Overlap(box, target.Rect))
                         {
-                            world.HurtPlayer(target, 14f * DamageScale);
+                            world.HurtPlayer(target, 14f * DamageScale, Pos);
                         }
 
                         world.Shake(0.15f);

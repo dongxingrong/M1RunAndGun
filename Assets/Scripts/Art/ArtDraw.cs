@@ -466,9 +466,11 @@ namespace M0.Art
 
             System.Random rng = new System.Random(777);
             Color streak = ArtSpec.Paper;
-            streak.a = 0.19f;
+            // M14: one notch lighter and thinner (0.19 / 1.1 u -> 0.13 / 0.85 u, 46 -> 38 streaks)
+            // so the rain stops competing with the tracer and the enemy bullets for the same read.
+            streak.a = 0.13f;
 
-            for (int i = 0; i < 46; i++)
+            for (int i = 0; i < 38; i++)
             {
                 float x = (float)rng.NextDouble() * w;
                 float y = (float)rng.NextDouble() * h;
@@ -477,13 +479,13 @@ namespace M0.Art
                 for (int pass = 0; pass < 2; pass++)
                 {
                     float oy = pass == 0 ? 0f : -h;
-                    p.Capsule(x, y + oy, x - slack, y + oy + len, 1.1f, streak);
+                    p.Capsule(x, y + oy, x - slack, y + oy + len, 0.85f, streak);
                 }
             }
 
             Color splash = ArtSpec.Lamp;
-            splash.a = 0.11f;
-            for (int i = 0; i < 80; i++)
+            splash.a = 0.08f;
+            for (int i = 0; i < 64; i++)
             {
                 float x = (float)rng.NextDouble() * w;
                 float y = (float)rng.NextDouble() * h;

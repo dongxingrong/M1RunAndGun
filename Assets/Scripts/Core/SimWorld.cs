@@ -63,6 +63,13 @@ namespace M0.Sim
         public float HurtFlash;
         public float ShakeT;
 
+        /// <summary>
+        /// M14 last-hit bearing: a unit vector from the damage source towards the player plus a
+        /// 0.25 s timer, so the HUD can point at whoever hit us instead of washing the screen.
+        /// </summary>
+        public Vector2 HurtDir;
+        public float HurtDirT;
+
         public float RunTime;
         public string ZoneName = "ALLEY";
         public int WaveNumber;
@@ -213,6 +220,7 @@ namespace M0.Sim
 
             Blood.Tick(dt);
             HurtFlash = Mathf.Max(0f, HurtFlash - dt);
+            HurtDirT = Mathf.Max(0f, HurtDirT - dt);
         }
 
         /// <summary>
@@ -315,7 +323,7 @@ namespace M0.Sim
 
                     if (SimGeom.Overlap(box, player.Rect))
                     {
-                        HurtPlayer(player, bullet.Damage);
+                        HurtPlayer(player, bullet.Damage, bullet.PrevPos);
                         consumed = true;
                         break;
                     }
@@ -1157,6 +1165,20 @@ namespace M0.Sim
 
         public void HurtPlayer(SimPlayer player, float amount)
         {
+            HurtPlayer(player, amount, Vector2.zero, false);
+        }
+
+        /// <summary>
+        /// M14: source aware damage. The bearing is stored on the world (not on the player) so the
+        /// HUD can draw one directional cue without touching the player state machine.
+        /// </summary>
+        public void HurtPlayer(SimPlayer player, float amount, Vector2 source)
+        {
+            HurtPlayer(player, amount, source, true);
+        }
+
+        void HurtPlayer(SimPlayer player, float amount, Vector2 source, bool hasSource)
+        {
             if (player == null || !player.Active)
             {
                 return;
@@ -1167,6 +1189,16 @@ namespace M0.Sim
             if (player.Hp < before)
             {
                 HurtFlash = FxConst.HurtRayTime;
+                if (hasSource)
+                {
+                    Vector2 bearing = player.Pos - source;
+                    if (bearing.sqrMagnitude > 0.01f)
+                    {
+                        HurtDir = bearing.normalized;
+                        HurtDirT = FxConst.HurtRayTime;
+                    }
+                }
+
                 Shake(0.08f);
                 EmitSfx(SfxId.Hurt, player.Pos, 0.6f);
                 EmitParticles(ParticleKind.ImpactFlesh,
@@ -1303,7 +1335,7 @@ namespace M0.Sim
                 Vector2 target = new Vector2(player.Pos.x, player.Pos.y + player.Size.y * 0.5f);
                 if ((target - center).magnitude <= radius)
                 {
-                    HurtPlayer(player, damage * 0.45f);
+                    HurtPlayer(player, damage * 0.45f, center);
                 }
             }
 

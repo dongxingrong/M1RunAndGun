@@ -70,7 +70,7 @@ namespace M0.Game
             tracers = new SpriteRenderer[MaxTracers];
             for (int i = 0; i < tracers.Length; i++)
             {
-                SpriteRenderer sr = SpriteFactory.CreateQuad(transform, "Tracer", new Vector2(1f, 1.2f), ArtSpec.Window, 2700);
+                SpriteRenderer sr = SpriteFactory.CreateQuad(transform, "Tracer", new Vector2(1f, 1.2f), ArtSpec.Window, 3100);
                 sr.gameObject.SetActive(false);
                 tracers[i] = sr;
             }
@@ -78,13 +78,13 @@ namespace M0.Game
             sparks = new SpriteRenderer[MaxSparks];
             for (int i = 0; i < sparks.Length; i++)
             {
-                sparks[i] = NewDisc("Spark", ArtSpec.WhiteHot, 2701);
+                sparks[i] = NewDisc("Spark", ArtSpec.WhiteHot, 3101);
             }
 
             bullets = new SpriteRenderer[MaxBullets];
             for (int i = 0; i < bullets.Length; i++)
             {
-                bullets[i] = NewDisc("EnemyBullet", ArtSpec.Lantern, 2650);
+                bullets[i] = NewDisc("EnemyBullet", ArtSpec.Lantern, 3105);
             }
 
             bottles = new SpriteRenderer[MaxBottles];

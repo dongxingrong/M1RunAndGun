@@ -81,6 +81,9 @@ namespace M0.Game
         public SettingsPanel Settings { get { return settings; } }
         public bool SettingsOpen { get { return settings != null && settings.Open; } }
 
+        /// <summary>True while the pause overlay owns the screen (the HUD hides the reticle then).</summary>
+        public bool Paused { get { return pauseMenu != null && pauseMenu.Paused; } }
+
         /// <summary>Highest stage the player may resume from; the boot menu labels CONTINUE with it.</summary>
         public int ContinueLevel
         {
@@ -501,12 +504,30 @@ namespace M0.Game
 
         // ---- frame ----------------------------------------------------------
 
+        /// <summary>
+        /// M14: the OS pointer is the aim reticle only while playing, so it is hidden and the HUD
+        /// draws its own crosshair. The boot menu, the pause overlay, the clear report and the
+        /// binding editor keep a real cursor because they are clicked.
+        /// </summary>
+        void SyncCursor()
+        {
+            bool wantCursor = state != GameState.Playing
+                              || (pauseMenu != null && pauseMenu.Paused)
+                              || SettingsOpen
+                              || introT > 0f;
+            if (Cursor.visible != wantCursor)
+            {
+                Cursor.visible = wantCursor;
+            }
+        }
+
         void Update()
         {
             // Debug / acceptance keys are global on purpose: F1 (help + perf), F3 (art tier) and F4
             // (hurt test) used to live inside the fixed step, so they did nothing in the menu, the
             // clear report, the credits or while paused. M12 moved them here.
             DebugKeys();
+            SyncCursor();
 
             if (state == GameState.Menu)
             {
@@ -1045,7 +1066,10 @@ namespace M0.Game
 
             if (hurtRays != null)
             {
-                hurtRays.Render(world != null ? world.HurtFlash : 0f, cameraRig.Center);
+                // M14: a sourced hit is announced by the edge chevron, so the radial rays drop to a
+                // backing wash. Hits without a bearing still get the old rays, just weaker.
+                float rayStrength = world != null && world.HurtDirT > 0f ? 0.35f : 0.6f;
+                hurtRays.Render(world != null ? world.HurtFlash : 0f, cameraRig.Center, rayStrength);
             }
         }
     }

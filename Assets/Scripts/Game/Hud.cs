@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using M0.Art;
 using M0.Sim;
 
@@ -113,7 +114,7 @@ namespace M0.Game
         /// <summary>Pre-split mission card lines; the M11 layout wraps at the "   -   " marker.</summary>
         static readonly string[][] StageCardLines =
         {
-            new[] { "CLEAR THREE WAVES", "BREAK THE BUTCHER" },
+            new[] { "CLEAR THE ALLEY", "BREAK THE BUTCHER" },
             new[] { "PUSH THE DOCKS", "DROP THE DOCKMASTER" },
             new[] { "CLIMB TO No.76", "END THE OVERSEER" }
         };
@@ -292,6 +293,10 @@ namespace M0.Game
             {
                 DrawFoldedHint();
             }
+
+            // M14 aim / damage cues sit on top of every plate.
+            DrawHurtDirection();
+            DrawCrosshair();
 
             GUI.color = Color.white;
         }
@@ -786,6 +791,87 @@ namespace M0.Game
             Rect panel = U(176f, 228f, 264f, 20f, s);
             Paper(panel);
             LabelCenter(panel, "PLAYER 2   -   F2  OR  PAD START", small);
+        }
+
+        // ---- M14 aim / damage cues -------------------------------------------
+
+        /// <summary>
+        /// GameRoot hides the OS pointer while playing (GameRoot.SyncCursor), so the reticle is
+        /// drawn here at the pointer position. An ink pass sits under the paper ticks so the
+        /// crosshair stays readable on brick, sky, blood and on the paper plates.
+        /// </summary>
+        void DrawCrosshair()
+        {
+            if (Root.State != GameState.Playing || Root.Paused || Root.SettingsOpen
+                || Root.StageIntroT > 0f || Mouse.current == null)
+            {
+                return;
+            }
+
+            Vector2 pointer = Mouse.current.position.ReadValue();
+            float x = pointer.x;
+            float y = Screen.height - pointer.y;
+            float gap = 3f * s;
+            float len = 6f * s;
+            float thick = 1.8f * s;
+
+            Color ink = ArtSpec.Ink;
+            ink.a = 0.6f;
+            Color paper = ArtSpec.Paper;
+            paper.a = 0.92f;
+
+            CrossTicks(x, y, gap, len, thick + 1.6f * s, ink);
+            Fill(new Rect(x - 1.6f * s, y - 1.6f * s, 3.2f * s, 3.2f * s), ink);
+            CrossTicks(x, y, gap, len, thick, paper);
+            Fill(new Rect(x - 0.7f * s, y - 0.7f * s, 1.4f * s, 1.4f * s), paper);
+        }
+
+        void CrossTicks(float x, float y, float gap, float len, float thick, Color color)
+        {
+            Fill(new Rect(x - gap - len, y - thick * 0.5f, len, thick), color);
+            Fill(new Rect(x + gap, y - thick * 0.5f, len, thick), color);
+            Fill(new Rect(x - thick * 0.5f, y - gap - len, thick, len), color);
+            Fill(new Rect(x - thick * 0.5f, y + gap, thick, len), color);
+        }
+
+        /// <summary>
+        /// Damage bearing: a two stroke chevron on the screen edge pointed at the last hit source,
+        /// fading with world.HurtDirT. Hits that carry no bearing (unknown source) keep the weaker
+        /// radial rays as their only cue, which GameRoot scales in LateUpdate.
+        /// </summary>
+        void DrawHurtDirection()
+        {
+            SimWorld world = Root.World;
+            if (world == null || world.HurtDirT <= 0f || world.HurtDir.sqrMagnitude < 0.01f)
+            {
+                return;
+            }
+
+            float alpha = Mathf.Clamp01(world.HurtDirT / FxConst.HurtRayTime);
+            Vector2 dir = new Vector2(world.HurtDir.x, -world.HurtDir.y);
+            float cx = Screen.width * 0.5f;
+            float cy = Screen.height * 0.5f;
+            float halfW = Mathf.Max(1f, cx - 22f * s);
+            float halfH = Mathf.Max(1f, cy - 22f * s);
+            float tx = Mathf.Abs(dir.x) > 0.0001f ? halfW / Mathf.Abs(dir.x) : float.MaxValue;
+            float ty = Mathf.Abs(dir.y) > 0.0001f ? halfH / Mathf.Abs(dir.y) : float.MaxValue;
+            float t = Mathf.Min(tx, ty);
+            Vector2 at = new Vector2(cx + dir.x * t, cy + dir.y * t);
+            float deg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+
+            Color ink = ArtSpec.Ink;
+            ink.a = 0.55f * alpha;
+            Color hot = ArtSpec.Crimson;
+            hot.a = 0.95f * alpha;
+
+            Matrix4x4 saved = GUI.matrix;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GUIUtility.RotateAroundPivot(deg + 180f + side * 30f, at);
+                Fill(new Rect(at.x + 1.2f * s, at.y - 3.4f * s, 16f * s, 6.8f * s), ink);
+                Fill(new Rect(at.x + 2.4f * s, at.y - 2.2f * s, 13f * s, 4.4f * s), hot);
+                GUI.matrix = saved;
+            }
         }
 
         void DrawVictory()

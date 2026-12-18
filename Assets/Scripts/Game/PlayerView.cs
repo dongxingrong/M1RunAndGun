@@ -140,6 +140,20 @@ namespace M0.Game
 
             SpriteRenderer shadow = SpriteFactory.CreateQuad(quadRoot.transform, "Shadow", new Vector2(38f, 7f), new Color(ArtSpec.Ink.r, ArtSpec.Ink.g, ArtSpec.Ink.b, 0.28f), BaseOrder);
             shadow.transform.localPosition = new Vector3(0f, 1f, 0f);
+
+            // M14: faint ally ring at the feet. The P1 marker above the head already carries the
+            // faction colour, but at 1x a 7 u crimson dot reads like a blood pip next to the enemy
+            // health bars, so the ring anchors "this is you" without touching the sprite palette,
+            // the proportions or the collider. Parented to the root, not the sprite rig, so it
+            // survives the sprite/quad art-quality switch.
+            GameObject halo = new GameObject("AllyHalo");
+            halo.transform.SetParent(transform, false);
+            halo.transform.localPosition = new Vector3(0f, 2f, 0f);
+            halo.transform.localScale = new Vector3(46f, 14f, 1f);
+            SpriteRenderer ring = halo.AddComponent<SpriteRenderer>();
+            ring.sprite = ArtDraw.Disc();
+            ring.color = new Color(ArtSpec.Jade.r, ArtSpec.Jade.g, ArtSpec.Jade.b, 0.20f);
+            ring.sortingOrder = BaseOrder - 1;
         }
 
         public void Render(float alpha, float dt)
