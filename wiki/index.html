@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GGC Wiki · 原型 / 架构 / 开发 / 美术</title>
+<style>
+  :root{
+    --ink:#14100E; --ink2:#2A211C; --paper:#F3E5CB; --paper2:#D9C6A6;
+    --sky0:#08232A; --sky1:#12424A; --sky2:#256A67; --far:#2C6568;
+    --brick:#7A3B32; --jade:#2E8C74; --lantern:#D8382B; --gold:#E8B44A;
+    --lamp:#F6C877; --window:#FFE3A8; --crimson:#C8322B; --muted:#8C7E6C;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--sky0); color:var(--paper);
+    font:14px/1.65 "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--window);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{display:flex;align-items:flex-start;max-width:1500px;margin:0 auto}
+  /* ---- sidebar ---- */
+  nav{
+    position:sticky;top:0;flex:0 0 258px;height:100vh;overflow:auto;
+    background:linear-gradient(180deg,#0b1c21,#08232A 55%,#061a1f);
+    border-right:1px solid #1b3c42;padding:22px 16px 28px;
+  }
+  nav .logo{font-size:19px;letter-spacing:.14em;font-weight:700;color:var(--paper)}
+  nav .sub{font-size:11px;letter-spacing:.16em;color:var(--sky2);margin:6px 0 20px}
+  nav .grp{font-size:10px;letter-spacing:.2em;color:var(--muted);margin:20px 0 8px}
+  nav a.item{
+    display:block;padding:7px 10px;border-left:2px solid transparent;color:#cdd9d6;
+    font-size:12.5px;border-radius:0 3px 3px 0;
+  }
+  nav a.item:hover{background:#0f2c33;border-left-color:var(--jade);text-decoration:none}
+  nav .mini{font-size:11px;color:#7f949a;padding:3px 10px;display:block}
+  nav .stamp{margin-top:22px;padding:10px;border:1px solid #1f464d;border-radius:3px;font-size:10.5px;color:#93a9ae;line-height:1.7}
+  nav .stamp b{color:var(--lamp);font-weight:600}
+  /* ---- main ---- */
+  main{flex:1 1 auto;min-width:0;padding:34px 44px 90px}
+  header.top{border-bottom:1px solid #1f464d;padding-bottom:20px;margin-bottom:26px}
+  header.top h1{margin:0;font-size:30px;letter-spacing:.02em;color:var(--paper)}
+  header.top p{margin:10px 0 0;color:#a9bdb9;max-width:900px}
+  .badges{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{font-size:11px;padding:3px 9px;border:1px solid #2a5860;border-radius:999px;color:#b9cdc9;background:#0b262c}
+  .badge.hot{border-color:var(--gold);color:var(--gold)}
+  section{margin:44px 0 0;scroll-margin-top:18px}
+  section > h2{
+    font-size:12px;letter-spacing:.24em;color:var(--jade);margin:0 0 6px;
+    text-transform:uppercase;font-weight:600;
+  }
+  section > h3{font-size:21px;margin:0 0 12px;color:var(--paper)}
+  section > h4{font-size:15px;margin:26px 0 8px;color:var(--lamp)}
+  p.lead{color:#a9bdb9;max-width:940px;margin:0 0 14px}
+  .card{background:#0b262c;border:1px solid #1f464d;border-radius:4px;padding:16px 18px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:14px 0}
+  .kpi{background:#0b262c;border:1px solid #1f464d;border-radius:4px;padding:12px 14px}
+  .kpi .k{font-size:10px;letter-spacing:.16em;color:var(--sky2)}
+  .kpi .v{font-size:20px;color:var(--paper);margin-top:3px}
+  .kpi .n{font-size:11px;color:#8fa5a2;margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin:12px 0 6px;font-size:12.5px}
+  th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #1b3c42;vertical-align:top}
+  th{font-size:10.5px;letter-spacing:.12em;color:var(--sky2);font-weight:600;background:#0a2127}
+  tr:hover td{background:#0a2026}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+  code{background:#082027;border:1px solid #1b3c42;border-radius:3px;padding:1px 5px;color:#d7e6e2}
+  kbd{background:var(--paper);color:var(--ink);border-radius:3px;padding:1px 6px;font-weight:600;font-size:11px}
+  pre{
+    background:#071c22;border:1px solid #1b3c42;border-left:3px solid var(--jade);
+    padding:14px 16px;border-radius:3px;overflow:auto;color:#c6d8d4;font-size:12.5px;line-height:1.6
+  }
+  pre .c{color:#6e8b88}
+  pre .k{color:var(--lamp)}
+  .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin:12px 0}
+  .sw{border:1px solid #1f464d;border-radius:3px;overflow:hidden;background:#0b262c}
+  .sw i{display:block;height:34px}
+  .sw span{display:block;padding:5px 8px;font-size:10.5px;color:#a9bdb9;letter-spacing:.04em}
+  .sw b{display:block;font-size:11.5px;color:var(--paper);font-weight:600}
+  ul.tight{margin:8px 0 8px 18px;padding:0}
+  ul.tight li{margin:3px 0;color:#b6c9c5}
+  .note{border-left:3px solid var(--gold);background:#0d2621;padding:10px 14px;margin:14px 0;color:#cddbd6;font-size:12.5px;border-radius:0 3px 3px 0}
+  .warn{border-left-color:var(--crimson);background:#26100f}
+  .cols{columns:2;column-gap:26px}
+  @media (max-width:1100px){.cols{columns:1}}
+  footer{margin-top:60px;padding-top:18px;border-top:1px solid #1f464d;color:#7f949a;font-size:11.5px}
+  @media (max-width:860px){
+    .wrap{display:block}
+    nav{position:static;height:auto;width:auto;flex:none;border-right:0;border-bottom:1px solid #1b3c42}
+    main{padding:24px 20px 60px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <div class="logo">GGC WIKI</div>
+  <div class="sub">1937 · SHANGHAI RUN &amp; GUN</div>
+
+  <div class="grp">第 1 册 · 原型</div>
+  <a class="item" href="#p1">玩法支柱</a>
+  <a class="item" href="#p2">目标循环</a>
+  <a class="item" href="#p3">三关结构</a>
+  <a class="item" href="#p4">武器 / 敌人 / Boss</a>
+  <a class="item" href="#p5">难度与双人</a>
+
+  <div class="grp">第 2 册 · 架构</div>
+  <a class="item" href="#a1">一帧发生了什么</a>
+  <a class="item" href="#a2">模块与关键类</a>
+  <a class="item" href="#a3">碰撞与 hitscan</a>
+  <a class="item" href="#a4">层序与池</a>
+
+  <div class="grp">第 3 册 · 开发</div>
+  <a class="item" href="#d1">环境与命令</a>
+  <a class="item" href="#d2">操作与调试键</a>
+  <a class="item" href="#d3">里程碑</a>
+  <a class="item" href="#d4">交付与排障</a>
+
+  <div class="grp">第 4 册 · 美术</div>
+  <a class="item" href="#r1">方向与色板</a>
+  <a class="item" href="#r2">比例与精灵</a>
+  <a class="item" href="#r3">视差 / VFX / UI</a>
+  <a class="item" href="#r4">验收清单</a>
+
+  <div class="grp">附</div>
+  <a class="item" href="#x1">数值表</a>
+  <a class="item" href="#x2">FAQ</a>
+  <a class="mini" href="README.md">README.md（文字版入口）</a>
+  <a class="mini" href="SOURCES.md">SOURCES.md（引用清单）</a>
+
+  <div class="stamp">
+    <b>feature/m14-polish</b><br>
+    989ca05 · M14<br>
+    Unity 2022.3.23f1 · URP 2D<br>
+    zip 交付 · 不推 GitHub
+  </div>
+</nav>
+
+<main>
+<header class="top">
+  <h1>《GGC》工程 Wiki</h1>
+  <p>1937 年上海霓虹夜的横版跑射。三关战役、三个 Boss，640×360 设计画布、固定 60 Hz 模拟与插值渲染分离；美术 / 音频 / UI 全部在运行时生成，工程零外部素材依赖。</p>
+  <div class="badges">
+    <span class="badge hot">M14 · 可读性与反馈</span>
+    <span class="badge">Unity 2022.3.23f1</span>
+    <span class="badge">URP 2D 14.0.11</span>
+    <span class="badge">Input System 1.7.0</span>
+    <span class="badge">60 Hz fixed step</span>
+    <span class="badge">Co-op 关闭</span>
+    <span class="badge">5 个离线校验全绿</span>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="kpi"><div class="k">关卡 / 波次</div><div class="v">3 / 19·18·20</div><div class="n">宽度 5100 · 5000 · 5200 u</div></div>
+  <div class="kpi"><div class="k">武器</div><div class="v">3 + 燃烧瓶</div><div class="n">MAUSER / THOMPSON / ARISAKA</div></div>
+  <div class="kpi"><div class="k">敌人 / Boss</div><div class="v">6 / 3</div><div class="n">HP 2000 · 2400 · 3200</div></div>
+  <div class="kpi"><div class="k">离线校验</div><div class="v">323 项 0 问题</div><div class="n">verify_smoke 等 5 个脚本</div></div>
+</div>
+
+<!-- ============ 01 ============ -->
+<section id="p1">
+  <h2>第 1 册 · 原型</h2>
+  <h3>玩法支柱</h3>
+  <p class="lead">四条支柱，每条都能在代码里找到对应机制（原型设计文档未随仓库提供，以下为据代码还原）。</p>
+  <table>
+    <tr><th>支柱</th><th>实现证据</th></tr>
+    <tr><td><b>跑射节奏</b></td><td>线性检查点 + <code>EncounterDirector</code> 区段波次，无自由探索</td></tr>
+    <tr><td><b>闪避优先</b></td><td>冲刺 0.17 s / 翻滚 0.4 s / 受伤无敌 0.4 s</td></tr>
+    <tr><td><b>弹道可读</b></td><td>玩家 hitscan + 一帧曳光；敌人慢速可躲投射物</td></tr>
+    <tr><td><b>区域封锁</b></td><td>燃烧瓶独立计数 4 个，半径 58 u、4 s、24 dps</td></tr>
+  </table>
+</section>
+
+<section id="p2">
+  <h2>第 1 册 · 循环</h2>
+  <h3>目标循环</h3>
+<pre><span class="c">菜单</span> → 关卡开场卡(3.2s) → <span class="k">波次遭遇</span> → 检查点(回血35%) → 掩体/掉落
+     → <span class="k">闸门</span>(清波开启·过闸封锁) → <span class="k">Boss</span>(弱点/阶段) → 结算 → 下一关/片尾</pre>
+  <p class="lead">死亡：1.2 s 后在检查点重生（无检查点回 <code>SpawnA</code>），重生点做地面探测。进度只存解锁、最快时间、结局。</p>
+</section>
+
+<section id="p3">
+  <h2>第 1 册 · 关卡</h2>
+  <h3>三关结构</h3>
+  <table>
+    <tr><th></th><th>第 1 关</th><th>第 2 关</th><th>第 3 关</th></tr>
+    <tr><td>主题</td><td>ALLEY / STREET / BAR / PLAZA</td><td>DOCKS / WAREHOUSE / LOADING</td><td>PARAMOUNT / BACKSTAGE / No.76</td></tr>
+    <tr><td>宽度</td><td class="num">5100 u</td><td class="num">5000 u</td><td class="num">5200 u</td></tr>
+    <tr><td>Boss</td><td>THE BUTCHER</td><td>THE DOCKMASTER</td><td>THE OVERSEER</td></tr>
+    <tr><td>Boss x</td><td class="num">4760</td><td class="num">4900</td><td class="num">5060</td></tr>
+    <tr><td>闸门 x</td><td class="num">4320</td><td class="num">4410</td><td class="num">4580</td></tr>
+    <tr><td>检查点</td><td class="num">6</td><td class="num">7</td><td class="num">9</td></tr>
+    <tr><td>波次</td><td class="num">19</td><td class="num">18</td><td class="num">20</td></tr>
+  </table>
+</section>
+
+<section id="p4">
+  <h2>第 1 册 · 战斗</h2>
+  <h3>武器 / 敌人 / Boss</h3>
+  <h4>武器（各有独立弹匣与备弹）</h4>
+  <table>
+    <tr><th>槽</th><th>名称</th><th>伤害</th><th>弹丸</th><th>间隔</th><th>换弹</th><th>弹匣/备弹</th><th>射程</th><th>自动</th></tr>
+    <tr><td>1</td><td>MAUSER</td><td class="num">18</td><td class="num">1</td><td class="num">0.26</td><td class="num">1.0</td><td class="num">12 / 150</td><td class="num">430</td><td>否</td></tr>
+    <tr><td>2</td><td>THOMPSON</td><td class="num">10</td><td class="num">1</td><td class="num">0.085</td><td class="num">1.5</td><td class="num">30 / 300</td><td class="num">400</td><td>是</td></tr>
+    <tr><td>3</td><td>ARISAKA</td><td class="num">11</td><td class="num">7</td><td class="num">0.7</td><td class="num">1.9</td><td class="num">6 / 60</td><td class="num">240</td><td>否</td></tr>
+    <tr><td>G</td><td>燃烧瓶</td><td class="num">24 dps</td><td>—</td><td class="num">0.9 冷却</td><td>—</td><td class="num">4 个</td><td class="num">58 半径</td><td>—</td></tr>
+  </table>
+  <h4>敌人</h4>
+  <table>
+    <tr><th>单位</th><th>HP</th><th>移速</th><th>行为</th></tr>
+    <tr><td>Thrall</td><td class="num">120</td><td>—</td><td>慢速近战，起手可读</td></tr>
+    <tr><td>Gunner</td><td class="num">100</td><td class="num">48</td><td>保持 110–230 u，慢速投射物</td></tr>
+    <tr><td>Hound</td><td class="num">80</td><td class="num">96 / 冲 340</td><td>下蹲预警后冲锋</td></tr>
+    <tr><td>Knifer</td><td class="num">75</td><td class="num">118</td><td>贴身快攻</td></tr>
+    <tr><td>EliteGunner</td><td class="num">170</td><td class="num">62</td><td>三连发（第 2 关）</td></tr>
+    <tr><td>HeavyGunner</td><td class="num">300</td><td class="num">44</td><td>正面装甲、五连发（第 3 关）</td></tr>
+  </table>
+  <h4>Boss</h4>
+  <table>
+    <tr><th>Boss</th><th>HP</th><th>阶段</th><th>机制</th></tr>
+    <tr><td>THE BUTCHER</td><td class="num">2000</td><td class="num">2</td><td>背部弱点 ×2.5、撞墙硬直 ×2 输出窗</td></tr>
+    <tr><td>THE DOCKMASTER</td><td class="num">2400</td><td class="num">2</td><td>双持连发 + 跺地冲击波</td></tr>
+    <tr><td>THE OVERSEER</td><td class="num">3200</td><td class="num">3</td><td>核心排气窗口 + 召唤，不冲撞</td></tr>
+  </table>
+</section>
+
+<section id="p5">
+  <h2>第 1 册 · 范围</h2>
+  <h3>难度与双人现状</h3>
+  <p class="lead">玩家 100 HP、受伤无敌 0.4 s、检查点回血 35%；敌人伤害倍率单人 = 1。双人<b>关闭</b>：<code>SimConst.CoopEnabled = false</code>，影响 11 处（倒地救援、敌人血量/伤害缩放、P2 面板、join 提示、结算第二列、绑定页、暂停页脚）。恢复只需改回 <code>true</code>。</p>
+  <div class="note">当前交付是完整三关战役，不是竖切片。若要收回范围：1 关 + 3 枪 + 燃烧瓶 + 4 类小怪 + 1 Boss 即可构成可玩最小集。</div>
+</section>
+
+<!-- ============ 02 ============ -->
+<section id="a1">
+  <h2>第 2 册 · 架构</h2>
+  <h3>一帧发生了什么</h3>
+<pre>Update():
+  accumulator += min(deltaTime, MaxFrame)
+  <span class="k">while</span> accumulator &gt;= 1/60:
+      StepSimulation()      <span class="c">采样输入(边沿存起来) → world.Tick() → 清边沿</span>
+      accumulator -= 1/60
+  alpha = accumulator * 60  <span class="c">0..1</span>
+  RenderWorld(alpha)        <span class="c">Lerp(PrevPos, Pos, alpha)</span></pre>
+  <ul class="tight">
+    <li>固定步常量：<code>SimConst.TickRate = 60</code>、<code>Dt = 1/60</code>；单帧 tick 数有 guard，防卡顿后爆补。</li>
+    <li>输入边沿在没有 tick 的帧里先缓存，tick 后 <code>StripEdges()</code> 只清 pressed、不清 held。</li>
+    <li>暂停只冻结模拟；闸门、浮动、火焰、BGM duck 仍走渲染时间。</li>
+  </ul>
+</section>
+
+<section id="a2">
+  <h2>第 2 册 · 模块</h2>
+  <h3>模块与关键类</h3>
+  <table>
+    <tr><th>层</th><th>关键类</th><th>职责</th></tr>
+    <tr><td>入口</td><td><code>M5Bootstrap</code> → <code>GameRoot</code></td><td>状态机 Menu/Playing/Results/Credits、主循环、服务装配</td></tr>
+    <tr><td>模拟</td><td><code>SimWorld</code> / <code>SimPlayer</code> / <code>SimEnemy</code></td><td>唯一玩法状态；tick 顺序：波次→玩家→敌人→子弹→燃烧瓶→火焰→道具→拾取→闸门→双人→检查点</td></tr>
+    <tr><td>物理</td><td><code>CollisionWorld</code></td><td><code>MoveX/MoveY</code> 运动学 + <code>BoxCastNonAlloc</code>；单向平台、skin 吸附</td></tr>
+    <tr><td>内容</td><td><code>LevelOne/Two/Three</code> + <code>LevelBuild</code></td><td><code>ApplyWorld</code> 建碰撞、<code>Build</code> 建视图，同源避免错位</td></tr>
+    <tr><td>波次</td><td><code>EncounterDirector</code></td><td>触发、清波、Boss 闸门、阶段</td></tr>
+    <tr><td>表现</td><td><code>PlayerView</code> / <code>EnemyView</code> / <code>FxView</code></td><td>插值、帧选择、血条、武器挂点、特效池</td></tr>
+    <tr><td>界面</td><td><code>Hud</code> / <code>PauseMenu</code> / <code>SettingsPanel</code></td><td>IMGUI 全部界面</td></tr>
+    <tr><td>输入</td><td><code>InputRouter</code> / <code>InputBindings</code></td><td>新输入系统、鼠标连续瞄准、重绑存档</td></tr>
+    <tr><td>美术</td><td><code>ArtSpec</code> / <code>ArtLibrary</code> / <code>ArtDraw</code></td><td>色板、加载链与画质档、程序化绘制</td></tr>
+  </table>
+</section>
+
+<section id="a3">
+  <h2>第 2 册 · 战斗</h2>
+  <h3>碰撞与 hitscan</h3>
+  <div class="cols">
+    <ul class="tight">
+      <li><b>不用 Rigidbody2D</b>：<code>Physics2D.gravity = 0</code>、关掉触发器命中，全部靠查询。</li>
+      <li><code>MoveX</code>：忽略单向平台，处理「起点在墙里」，最后按 <code>Skin = 0.01</code> 回拉。</li>
+      <li><code>MoveY</code>：下落才接单向平台；落地把脚底吸附到表面。</li>
+      <li><b>hitscan</b>：先测墙距截断，再线性遍历敌人与可破坏物取<b>最小 t</b>，命中即结算。</li>
+      <li><b>没有空间哈希</b>：同屏实体几十个，线性扫描比维护索引更划算。</li>
+      <li>敌方投射物是真实飞行实体，玩家可躲。</li>
+    </ul>
+    <ul class="tight">
+      <li>跑速 162 / 跳 352 / 重力 1000 / 最大下落 680。</li>
+      <li>Coyote 0.1 s、跳跃缓冲 0.12 s。</li>
+      <li>冲刺 430×0.17 s（冷却 1.25）；翻滚 250×0.4 s（冷却 0.45）。</li>
+      <li>玩家碰撞盒 24×56，<b>不随 64 u 精灵缩放</b>。</li>
+      <li>重生点：接地位置 → 向下探最近实心地面 top+2 → 回退 <code>SpawnA</code>。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="a4">
+  <h2>第 2 册 · 表现</h2>
+  <h3>层序与对象池</h3>
+  <table>
+    <tr><th>层</th><th>sortingOrder</th><th>说明</th></tr>
+    <tr><td>天空 / 远 / 中 / 前景 / fx</td><td class="num">-1000 / -950 / -900 / 4000 / 2600</td><td>五层视差</td></tr>
+    <tr><td>雨</td><td class="num">3000</td><td>全屏，盖住低于它的所有东西</td></tr>
+    <tr><td>曳光 / 火花 / 敌弹</td><td class="num">3100 / 3101 / 3105</td><td><b>必须在雨之上</b>（M14）</td></tr>
+    <tr><td>燃烧瓶 / 爆炸 / 火焰</td><td class="num">2600 / 2790·2791 / 30·31</td><td>刻意在雨之下</td></tr>
+    <tr><td>血迹 / 玩家光圈</td><td class="num">40 / 1999</td><td>贴花与脚下光环</td></tr>
+  </table>
+  <p class="lead">池：敌人视图按 <code>RigKeyOf</code>（ArtId + 体型后缀）；特效池按类型定容；血迹 24 FIFO；拾取 40 组；粒子上限 240、音效事件 64/帧，超出丢弃。</p>
+</section>
+
+<!-- ============ 03 ============ -->
+<section id="d1">
+  <h2>第 3 册 · 开发</h2>
+  <h3>环境与命令</h3>
+  <ul class="tight">
+    <li>Unity Hub 添加本目录，用 <b>2022.3.23f1</b> 打开；启动场景 <code>M5_Boot.unity</code> 已在仓库，缺失时由 <code>M5ProjectSetup</code> 补建并写入 Build Settings。</li>
+    <li>任意场景 Play 都能跑：<code>M5Bootstrap</code> 会补 <code>GameRoot</code>。</li>
+    <li>出包：<code>M10 &gt; Validate Build Settings</code> → <code>M10 &gt; Build Windows x64</code> → <code>Builds/Windows/M12RunAndGun.exe</code>。</li>
+  </ul>
+<pre>python3 Tools/verify_cs.py          <span class="c"># 51 个 .cs，0 问题</span>
+python3 Tools/verify_smoke.py       <span class="c"># 323 项，0 问题</span>
+python3 Tools/verify_ui_layout.py   <span class="c"># 安全边距 / 重叠 / 9u 下限 → OK</span>
+python3 Tools/verify_art_spec.py    <span class="c"># 349 个文件，0 问题</span>
+python3 Tools/verify_aim_grip.py    <span class="c"># 8 方向握枪 → PASS</span></pre>
+</section>
+
+<section id="d2">
+  <h2>第 3 册 · 操作</h2>
+  <h3>操作与调试键</h3>
+  <table>
+    <tr><th>动作</th><th>键</th><th>动作</th><th>键</th></tr>
+    <tr><td>移动</td><td><kbd>A</kbd> <kbd>D</kbd></td><td>瞄准</td><td>鼠标（连续）</td></tr>
+    <tr><td>开火</td><td><kbd>左键</kbd> / <kbd>J</kbd></td><td>跳跃（二段）</td><td><kbd>Space</kbd></td></tr>
+    <tr><td>冲刺</td><td><kbd>L-Shift</kbd></td><td>翻滚</td><td><kbd>L-Ctrl</kbd></td></tr>
+    <tr><td>切枪</td><td><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> / <kbd>Q</kbd><kbd>E</kbd></td><td>换弹</td><td><kbd>R</kbd></td></tr>
+    <tr><td>燃烧瓶</td><td><kbd>G</kbd></td><td>暂停</td><td><kbd>Esc</kbd></td></tr>
+    <tr><td>帮助 + 性能</td><td><kbd>F1</kbd></td><td>P2 加入</td><td><kbd>F2</kbd>（双人关闭时无效）</td></tr>
+    <tr><td>美术档位</td><td><kbd>F3</kbd></td><td>自伤测试</td><td><kbd>F4</kbd></td></tr>
+  </table>
+  <p class="lead">F1 面板验收口径：<code>FRAME ≤ 16.7 ms</code>、<code>GC 0/0/0</code>、<code>ALLOC</code> 接近 0（第三关满编）。</p>
+</section>
+
+<section id="d3">
+  <h2>第 3 册 · 里程碑</h2>
+  <h3>M1 – M14</h3>
+  <table>
+    <tr><th>批次</th><th>内容</th></tr>
+    <tr><td>M1–M2</td><td>单场景斜坡原型 → 连续关卡、视差、敌人骨架</td></tr>
+    <tr><td>M3–M4</td><td>可破坏物、闸门、掉落、暂停重绑、程序化音效 → 第二关</td></tr>
+    <tr><td>M5</td><td>三关战役、百乐门 / No.76、监守者</td></tr>
+    <tr><td>M6–M7</td><td>正式美术 P1 / P2（主角 51 帧、敌人 64 帧、8 向躯干、武器挂件）</td></tr>
+    <tr><td>M8–M9</td><td>五层视差分区、掩体三态、上瞄穿头修复 → 纸片/月份牌 UI 与品牌</td></tr>
+    <tr><td>M10–M11</td><td>四段 BGM、设置页、URP 2D、Windows 构建 → 月份牌过场、GGC Press 字体、燃烧瓶前摇</td></tr>
+    <tr><td>M12</td><td>性能/GC 审计、F1 面板、全局调试键、构建设置不变式、输入与重生修复</td></tr>
+    <tr><td>M13</td><td>录屏逐帧复核：HUD 重叠、双人提示、曳光、枪口火花、受击射线、血迹尺寸</td></tr>
+    <tr><td>M14</td><td>自绘准星、受击方向箭头、敌人血条只显示受伤者、弹道高于雨层、玩家光圈、任务卡文案</td></tr>
+  </table>
+</section>
+
+<section id="d4">
+  <h2>第 3 册 · 交付</h2>
+  <h3>交付与排障</h3>
+<pre><span class="c"># 提交（无全局身份时先设仓库级身份）</span>
+git config user.name  &lt;name&gt;
+git config user.email &lt;email&gt;
+git add -A &amp;&amp; git commit -m "..."
+
+<span class="c"># 出包：只含提交内容，不含 .git / Library / Builds</span>
+git archive --format=zip -o /workspace/&lt;Name&gt;.zip HEAD</pre>
+  <div class="grid">
+    <div class="card">
+      <h4>输入没反应</h4>
+      <p class="lead">确认 Active Input Handling = Input System Package（<code>activeInputHandler = 1</code>）；旧 <code>UnityEngine.Input</code> 调用会抛异常；鼠标瞄准需要窗口焦点。</p>
+    </div>
+    <div class="card">
+      <h4>死亡循环 / 复活掉坑</h4>
+      <p class="lead">看日志 <code>[M12] respawn: point=… floor=… cause=…</code>。检查点下方没有实心地面 → 改关卡；<code>cause=damage</code> 则是复活在敌人攻击范围内。</p>
+    </div>
+    <div class="card">
+      <h4>黑屏</h4>
+      <p class="lead">场景相机被 <code>SetupServices</code> 主动禁用是正常的（会新建 <code>CameraRig</code>）；先查 Console 的 missing script 与启动场景是否为 <code>M5_Boot</code>。</p>
+    </div>
+    <div class="card">
+      <h4>GitHub 不可达</h4>
+      <p class="lead">本工程不依赖 GitHub：无 Actions、无子模块，交付走 zip。push 凭据缺失不要反复重试。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 ============ -->
+<section id="r1">
+  <h2>第 4 册 · 美术</h2>
+  <h3>方向与色板</h3>
+  <p class="lead">1937 上海霓虹夜 + 月份牌印刷。场景走「墨 + 纸 + 霓虹」冷色夜景，角色与 UI 走「纸片 + 硬投影 + 墨线」；<b>冷色只允许在天空与远景，暖色只允许在灯光与强调</b>。</p>
+  <div class="swatches">
+    <div class="sw"><i style="background:#14100E"></i><span><b>Ink</b>#14100E · 唯一描边</span></div>
+    <div class="sw"><i style="background:#2A211C"></i><span><b>Ink2</b>#2A211C</span></div>
+    <div class="sw"><i style="background:#F3E5CB"></i><span><b>Paper</b>#F3E5CB</span></div>
+    <div class="sw"><i style="background:#D9C6A6"></i><span><b>Paper2</b>#D9C6A6</span></div>
+    <div class="sw"><i style="background:#08232A"></i><span><b>Sky0</b>#08232A</span></div>
+    <div class="sw"><i style="background:#12424A"></i><span><b>Sky1</b>#12424A</span></div>
+    <div class="sw"><i style="background:#256A67"></i><span><b>Sky2</b>#256A67</span></div>
+    <div class="sw"><i style="background:#2C6568"></i><span><b>Far</b>#2C6568</span></div>
+    <div class="sw"><i style="background:#7A3B32"></i><span><b>Brick</b>#7A3B32</span></div>
+    <div class="sw"><i style="background:#9A5448"></i><span><b>BrickLt</b>#9A5448</span></div>
+    <div class="sw"><i style="background:#4E241F"></i><span><b>BrickDk</b>#4E241F</span></div>
+    <div class="sw"><i style="background:#A8804F"></i><span><b>Plaster</b>#A8804F</span></div>
+    <div class="sw"><i style="background:#8A5A32"></i><span><b>Wood</b>#8A5A32</span></div>
+    <div class="sw"><i style="background:#3E454E"></i><span><b>Iron</b>#3E454E</span></div>
+    <div class="sw"><i style="background:#2E8C74"></i><span><b>Jade</b>#2E8C74</span></div>
+    <div class="sw"><i style="background:#D8382B"></i><span><b>Lantern</b>#D8382B</span></div>
+    <div class="sw"><i style="background:#F6C877"></i><span><b>Lamp</b>#F6C877</span></div>
+    <div class="sw"><i style="background:#FFE3A8"></i><span><b>Window</b>#FFE3A8</span></div>
+    <div class="sw"><i style="background:#C8322B"></i><span><b>Crimson</b>#C8322B</span></div>
+    <div class="sw"><i style="background:#E8B44A"></i><span><b>Gold</b>#E8B44A</span></div>
+    <div class="sw"><i style="background:#35525F"></i><span><b>PlayerBase</b>#35525F</span></div>
+    <div class="sw"><i style="background:#5F6A73"></i><span><b>PuppetBase</b>#5F6A73</span></div>
+    <div class="sw"><i style="background:#8A7A4E"></i><span><b>IjaBase</b>#8A7A4E</span></div>
+    <div class="sw"><i style="background:#E4D5B4"></i><span><b>BossBase</b>#E4D5B4</span></div>
+    <div class="sw"><i style="background:#B01B1B"></i><span><b>Blood</b>#B01B1B</span></div>
+    <div class="sw"><i style="background:#6E0E0E"></i><span><b>BloodDk</b>#6E0E0E</span></div>
+  </div>
+</section>
+
+<section id="r2">
+  <h2>第 4 册 · 规格</h2>
+  <h3>比例与精灵</h3>
+  <table>
+    <tr><th>项</th><th>值</th></tr>
+    <tr><td>设计画布 / 地面线</td><td>640×360，设计 y = 318（世界 y = 0）</td></tr>
+    <tr><td>PPU</td><td>4（1 u = 4 px 源图）</td></tr>
+    <tr><td>角色 / Boss 视觉高度</td><td>64 u / 96 u</td></tr>
+    <tr><td>碰撞盒</td><td>玩家 24×56 · 傀儡 22×50 · IJA 24×52 · 重装 30×58 · Boss 36×88</td></tr>
+    <tr><td>pivot</td><td>脚底中线（所有角色）</td></tr>
+    <tr><td>玩家开火帧</td><td><code>fire_d0 … fire_d7</code> 八方向 + <code>flipX</code></td></tr>
+    <tr><td>武器挂点</td><td><code>AimGun</code> 只转枪，角色根节点恒等旋转</td></tr>
+    <tr><td>画质档</td><td><code>Final</code> / <code>Placeholder</code> / <code>Procedural</code>（F3）</td></tr>
+  </table>
+  <div class="note warn">8 方向帧与翻转是历史 bug 高发区：只允许旋转 <code>AimGun</code>，任何对角色根节点或躯干的逐帧旋转都视为回归。</div>
+</section>
+
+<section id="r3">
+  <h2>第 4 册 · 场景</h2>
+  <h3>视差 / VFX / UI</h3>
+  <table>
+    <tr><th>层</th><th>系数</th><th>order</th><th>宽</th></tr>
+    <tr><td>sky</td><td class="num">-1000</td><td class="num">-1000</td><td class="num">680 u</td></tr>
+    <tr><td>far</td><td class="num">-950</td><td class="num">-950</td><td class="num">1024 u</td></tr>
+    <tr><td>mid</td><td class="num">-900</td><td class="num">-900</td><td class="num">1024 u</td></tr>
+    <tr><td>fore</td><td class="num">4000</td><td class="num">4000</td><td class="num">640 u</td></tr>
+    <tr><td>fx</td><td class="num">2600</td><td class="num">2600</td><td class="num">640 u</td></tr>
+    <tr><td>rain</td><td>—</td><td class="num">3000</td><td>全屏（alpha .13 / 0.85 u / 38 条）</td></tr>
+  </table>
+  <p class="lead">VFX：曳光 3100（2.2 u / 0.07 s）、火花 3101、敌弹 3105（7 u）、燃烧瓶 2600、火焰 30/31（58 u / 4 s / 24 dps）、爆炸 2790/2791、血迹 40、受击射线（16 条 / 95–260 u / 0.5×强度）、玩家光圈 1999（Jade 20%）。</p>
+  <p class="lead">UI：640×360、安全边距 12 u、右下 190×120 闷键区、字号 18/13/10/9/11、字体 <code>GgcPress.ttf</code>、<code>UiSkin</code> 纸片九宫；过场是 3 张月份牌底板 + 运行时文字（改文案不用重出图）。</p>
+</section>
+
+<section id="r4">
+  <h2>第 4 册 · 验收</h2>
+  <h3>验收清单</h3>
+  <ul class="tight">
+    <li>画布尺寸与 <code>CanvasOf</code> 一致，pivot 在脚底中线；矩形 alpha 只有 0/1。</li>
+    <li>只用色板里的颜色；描边只用 <code>Ink</code>。</li>
+    <li>帧名与 <code>ArtLibrary</code> clip 表一致（8 方向必须 <code>fire_d0…fire_d7</code>）。</li>
+    <li>64 u / 96 u 视觉高度不变，碰撞盒不跟着改。</li>
+    <li><code>verify_art_spec.py</code> 0 问题；<code>verify_ui_layout.py</code> OK；<code>verify_aim_grip.py</code> PASS。</li>
+    <li>F3 三档都能跑：Final 有图、Placeholder 有占位、Procedural 不报错。</li>
+    <li>新特效层序不压弹道、不压敌人血条。</li>
+  </ul>
+</section>
+
+<!-- ============ 附 ============ -->
+<section id="x1">
+  <h2>附 · 数值</h2>
+  <h3>手感与模拟</h3>
+  <table>
+    <tr><th>项</th><th>值</th><th>项</th><th>值</th></tr>
+    <tr><td>TickRate</td><td class="num">60</td><td>Dt</td><td class="num">1/60</td></tr>
+    <tr><td>MoveSpeed</td><td class="num">162</td><td>GroundAccel / Decel</td><td class="num">2600 / 3200</td></tr>
+    <tr><td>JumpSpeed</td><td class="num">352</td><td>Gravity / MaxFall</td><td class="num">1000 / 680</td></tr>
+    <tr><td>Coyote / Buffer</td><td class="num">0.1 / 0.12</td><td>HurtInvuln</td><td class="num">0.4</td></tr>
+    <tr><td>Dash</td><td class="num">430 / 0.17 / 1.25</td><td>Roll</td><td class="num">250 / 0.4 / 0.45</td></tr>
+    <tr><td>RespawnDelay</td><td class="num">1.2</td><td>CheckpointHeal</td><td class="num">35%</td></tr>
+    <tr><td>PickupRadius</td><td class="num">30</td><td>GateCloseMargin</td><td class="num">44</td></tr>
+  </table>
+</section>
+
+<section id="x2">
+  <h2>附 · FAQ</h2>
+  <h3>常见问题</h3>
+  <table>
+    <tr><th>问题</th><th>答案</th></tr>
+    <tr><td>为什么 <code>WAVE 2/19</code> 不是 2/3？</td><td>第 1 关确实 19 波；M14 只把任务卡文案改成 <code>CLEAR THE ALLEY</code>，波次表属关卡节奏，未改。</td></tr>
+    <tr><td>为什么双人代码在却玩不到？</td><td><code>SimConst.CoopEnabled = false</code> 是唯一开关，影响 11 处；改回 <code>true</code> 即恢复。</td></tr>
+    <tr><td>为什么玩家子弹瞬时、敌人子弹要飞？</td><td>玩家要确定性，敌人要可躲；<code>SimWorld.Bullets</code> 只装敌方投射物。</td></tr>
+    <tr><td>为什么没有空间哈希？</td><td>同屏实体几十个，线性遍历 + <code>SegmentRect</code> 取最小 t 足够，索引只增加维护成本。</td></tr>
+    <tr><td>为什么不用 Rigidbody2D？</td><td>固定步 + 运动学才能保证手感与回放一致；代价是平台/吸附逻辑自写。</td></tr>
+    <tr><td>怎么加一把枪 / 一种敌人？</td><td>枪：<code>WeaponTable</code> 加 <code>WeaponDef</code>（槽位上限 3，UI 与切枪要同步改）。敌人：<code>EnemyKind</code> → 数值 → <code>ArtIdOf</code> → <code>TickXxx</code> → 波次表，并在 <code>RigKeyOf</code> 处理新体型后缀。</td></tr>
+    <tr><td>能在别的 Unity 版本打开吗？</td><td>不要。URP 14 / Input System 1.7 / Cinemachine 2.9 与 ProjectSettings 序列化绑定，跨大版本有 missing script 风险。</td></tr>
+  </table>
+</section>
+
+<footer>
+  GGC Wiki · 事实基线 <code>989ca05</code>（feature/m14-polish）· 生成于 2026-12-21 ·
+  文字版见 <a href="README.md">README.md</a>，引用清单见 <a href="SOURCES.md">SOURCES.md</a>。
+  本页自包含，无外部 CDN / 字体 / 图片。
+</footer>
+</main>
+</div>
+</body>
+</html>
